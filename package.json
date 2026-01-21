@@ -13,6 +13,7 @@
     "start": "node dist/cli.js",
     "web": "tsx watch src/web/server.ts",
     "test": "vitest",
+    "test-model": "tsx src/test-model.ts",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write \"src/**/*.ts\"",
     "clean": "rm -rf dist"
