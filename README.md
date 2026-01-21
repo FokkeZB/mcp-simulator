@@ -14,7 +14,7 @@ The MCP Simulator is a mock server that makes MCP clients believe they have acce
 ## Installation
 
 ```bash
-npm install
+pnpm install
 ```
 
 ## Usage
@@ -22,20 +22,20 @@ npm install
 ### Run as MCP Server (stdio)
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 Or build and run:
 
 ```bash
-npm run build
-npm start
+pnpm build
+pnpm start
 ```
 
 ### Run Web UI
 
 ```bash
-npm run web
+pnpm web
 ```
 
 Then open http://localhost:3000 in your browser.
@@ -78,25 +78,25 @@ Add to your MCP client config (e.g., Claude Desktop):
 
 ```bash
 # Install dependencies
-npm install
+pnpm install
 
 # Run in development mode with hot reload
-npm run dev
+pnpm dev
 
 # Build TypeScript
-npm run build
+pnpm build
 
 # Run tests
-npm test
+pnpm test
 
 # Lint code
-npm lint
+pnpm lint
 
 # Format code
-npm run format
+pnpm format
 
 # Clean build artifacts
-npm run clean
+pnpm clean
 ```
 
 ## How It Works

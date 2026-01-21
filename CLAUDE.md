@@ -10,22 +10,22 @@ MCP Simulator is a universal MCP (Model Context Protocol) server that dynamicall
 
 ### Development
 ```bash
-npm run dev          # Run MCP server with hot reload (stdio mode)
-npm run web          # Run web UI on http://localhost:3000
-npm run build        # Compile TypeScript to dist/
-npm start            # Run compiled server (stdio mode)
+pnpm dev             # Run MCP server with hot reload (stdio mode)
+pnpm web             # Run web UI on http://localhost:3000
+pnpm build           # Compile TypeScript to dist/
+pnpm start           # Run compiled server (stdio mode)
 ```
 
 ### Testing & Quality
 ```bash
-npm test             # Run tests with vitest
-npm run lint         # Lint TypeScript files
-npm run format       # Format code with prettier
+pnpm test            # Run tests with vitest
+pnpm lint            # Lint TypeScript files
+pnpm format          # Format code with prettier
 ```
 
 ### Utilities
 ```bash
-npm run clean        # Remove dist/ directory
+pnpm clean           # Remove dist/ directory
 rm state.json        # Reset persisted state
 ```
 
@@ -137,7 +137,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 }
 ```
 
-Restart Claude Desktop after config changes. Build project first with `npm run build`.
+Restart Claude Desktop after config changes. Build project first with `pnpm build`.
 
 ### Debugging
 - Server logs to stderr (not stdout, which is used for MCP protocol)
