@@ -24,10 +24,12 @@ The web UI uses an **in-process MCP client** that connects to an in-process MCP 
 ### Development
 ```bash
 pnpm dev             # Run MCP server with hot reload (stdio mode)
-pnpm web             # Run web UI on http://localhost:3000
+pnpm web             # Run web UI with hot reload on http://localhost:3000
 pnpm build           # Compile TypeScript to dist/
 pnpm start           # Run compiled server (stdio mode)
 ```
+
+**Note**: Both `pnpm dev` and `pnpm web` use `tsx watch` for automatic reloading when source files change. You don't need to rebuild or restart manually during development.
 
 ### Testing & Quality
 ```bash

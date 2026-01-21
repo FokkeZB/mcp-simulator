@@ -81,14 +81,22 @@ This allows Claude to:
 After Claude makes a change:
 
 ```bash
-# Rebuild
-pnpm build
+# If pnpm web is running, it will auto-reload!
+# Just wait a moment and refresh your browser
 
-# Restart server (Ctrl+C to stop, then)
+# If not running, start it:
 pnpm web
 
 # Test the fix
 # Share results
+```
+
+**Note**: `pnpm web` now has hot-reload enabled. When source files change, the server automatically restarts. You'll see:
+```
+[Web] Restarting...
+[Web] Initializing MCP client...
+[MCP] Loading state...
+...
 ```
 
 ## Common Issues

@@ -38,7 +38,7 @@ pnpm start
 pnpm web
 ```
 
-Then open http://localhost:3000 in your browser.
+Then open http://localhost:3000 in your browser. The server will automatically reload when you make code changes (hot-reload enabled).
 
 The web UI has two tabs:
 - **Actions**: Search and execute actions directly
