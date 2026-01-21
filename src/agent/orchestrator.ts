@@ -159,6 +159,10 @@ export class AgentOrchestrator {
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : 'Unknown error';
+
+        // Log full error for debugging
+        console.error('[Agent] API Error:', error);
+
         addStep({
           type: 'response',
           content: `Error: ${errorMessage}`,

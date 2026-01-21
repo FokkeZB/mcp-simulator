@@ -126,6 +126,11 @@ app.post('/api/chat', async (req, res) => {
       });
   }
 
+  // Log API key source and partial value for debugging
+  const keySource = apiKey ? 'UI' : 'env';
+  const keyPreview = actualApiKey ? `${actualApiKey.substring(0, 10)}...` : 'none';
+  console.error(`[Web] Chat request - API key from ${keySource}: ${keyPreview}`);
+
   // Set up SSE
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
