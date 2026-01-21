@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MCP Simulator</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -295,9 +296,63 @@
             background: rgba(240, 136, 62, 0.05);
         }
 
+        .tool-use-toggle {
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tool-use-toggle::before {
+            content: '▶';
+            font-size: 10px;
+            transition: transform 0.2s;
+        }
+
+        .tool-use-toggle.expanded::before {
+            transform: rotate(90deg);
+        }
+
+        .tool-use-content {
+            display: none;
+            margin-top: 8px;
+        }
+
+        .tool-use-content.visible {
+            display: block;
+        }
+
         .chat-step.tool_result {
             border-left-color: #8b949e;
             background: rgba(139, 148, 158, 0.05);
+        }
+
+        .tool-result-toggle {
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tool-result-toggle::before {
+            content: '▶';
+            font-size: 10px;
+            transition: transform 0.2s;
+        }
+
+        .tool-result-toggle.expanded::before {
+            transform: rotate(90deg);
+        }
+
+        .tool-result-content {
+            display: none;
+            margin-top: 8px;
+        }
+
+        .tool-result-content.visible {
+            display: block;
         }
 
         .chat-step.response {
@@ -338,11 +393,94 @@
             word-wrap: break-word;
         }
 
+        /* Markdown styles for assistant messages */
+        .step-content.markdown {
+            white-space: normal;
+        }
+
+        .step-content.markdown p {
+            margin-bottom: 12px;
+        }
+
+        .step-content.markdown p:last-child {
+            margin-bottom: 0;
+        }
+
+        .step-content.markdown h1,
+        .step-content.markdown h2,
+        .step-content.markdown h3,
+        .step-content.markdown h4 {
+            margin-top: 16px;
+            margin-bottom: 8px;
+            color: #e6edf3;
+            font-weight: 600;
+        }
+
+        .step-content.markdown h1 { font-size: 1.5em; }
+        .step-content.markdown h2 { font-size: 1.3em; }
+        .step-content.markdown h3 { font-size: 1.1em; }
+
+        .step-content.markdown ul,
+        .step-content.markdown ol {
+            margin-left: 20px;
+            margin-bottom: 12px;
+        }
+
+        .step-content.markdown li {
+            margin-bottom: 4px;
+        }
+
+        .step-content.markdown code {
+            background: #0d1117;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 12px;
+            color: #f0883e;
+        }
+
+        .step-content.markdown pre {
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 12px;
+            overflow-x: auto;
+        }
+
+        .step-content.markdown pre code {
+            background: none;
+            padding: 0;
+            color: #c9d1d9;
+        }
+
+        .step-content.markdown a {
+            color: #58a6ff;
+            text-decoration: none;
+        }
+
+        .step-content.markdown a:hover {
+            text-decoration: underline;
+        }
+
+        .step-content.markdown blockquote {
+            border-left: 3px solid #30363d;
+            padding-left: 12px;
+            color: #8b949e;
+            margin-bottom: 12px;
+        }
+
+        .step-content.markdown strong {
+            color: #e6edf3;
+            font-weight: 600;
+        }
+
         .step-tool-name {
             font-family: 'Monaco', 'Courier New', monospace;
             color: #f0883e;
             font-weight: 600;
-            margin-bottom: 4px;
+            margin-bottom: 8px;
+            font-size: 14px;
         }
 
         .step-tool-input {
@@ -387,6 +525,44 @@
             background: #238636;
             color: white;
             border-radius: 8px;
+        }
+
+        select {
+            width: 100%;
+            padding: 10px;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            color: #e6edf3;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        select:focus {
+            outline: none;
+            border-color: #58a6ff;
+        }
+
+        select:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .model-section {
+            margin-bottom: 15px;
+            padding: 12px;
+            background: #0d1117;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+        }
+
+        .model-label {
+            font-size: 12px;
+            color: #8b949e;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
         .chat-input-box {
@@ -460,6 +636,15 @@
                             autocomplete="off"
                         />
                     </div>
+                    <div class="model-section">
+                        <div class="model-label">
+                            Claude Model
+                            <span id="modelDiscoveryStatus" style="font-size: 11px; color: #6e7681;"></span>
+                        </div>
+                        <select id="modelSelect" disabled>
+                            <option value="">Discovering available models...</option>
+                        </select>
+                    </div>
                     <div class="chat-input-box">
                         <textarea
                             id="chatInput"
@@ -486,8 +671,91 @@
     <script>
         let ws;
         let apiKey = localStorage.getItem('anthropic_api_key') || '';
+        let selectedModel = localStorage.getItem('claude_model') || '';
         let abortController = null;
         let serverHasApiKey = false;
+        let availableModels = [];
+
+        // Discover available models
+        async function discoverModels() {
+            const modelSelect = document.getElementById('modelSelect');
+            const statusEl = document.getElementById('modelDiscoveryStatus');
+
+            try {
+                statusEl.textContent = 'Discovering...';
+                modelSelect.disabled = true;
+
+                const response = await fetch('/api/models/discover', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ apiKey })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to discover models');
+                }
+
+                const data = await response.json();
+                availableModels = data.models;
+
+                // Populate dropdown
+                modelSelect.innerHTML = '';
+
+                if (availableModels.length === 0) {
+                    modelSelect.innerHTML = '<option value="">No models available</option>';
+                    statusEl.textContent = 'No models found';
+                    return;
+                }
+
+                // Group by tier
+                const tiers = {
+                    premium: availableModels.filter(m => m.tier === 'premium'),
+                    standard: availableModels.filter(m => m.tier === 'standard'),
+                    legacy: availableModels.filter(m => m.tier === 'legacy')
+                };
+
+                for (const [tier, models] of Object.entries(tiers)) {
+                    if (models.length > 0) {
+                        const optgroup = document.createElement('optgroup');
+                        optgroup.label = tier.charAt(0).toUpperCase() + tier.slice(1);
+                        for (const model of models) {
+                            const option = document.createElement('option');
+                            option.value = model.id;
+                            option.textContent = model.name;
+                            optgroup.appendChild(option);
+                        }
+                        modelSelect.appendChild(optgroup);
+                    }
+                }
+
+                // Set default selection
+                if (selectedModel && availableModels.find(m => m.id === selectedModel)) {
+                    modelSelect.value = selectedModel;
+                } else if (data.default && availableModels.find(m => m.id === data.default)) {
+                    modelSelect.value = data.default;
+                    selectedModel = data.default;
+                    localStorage.setItem('claude_model', selectedModel);
+                } else {
+                    modelSelect.value = availableModels[0].id;
+                    selectedModel = availableModels[0].id;
+                    localStorage.setItem('claude_model', selectedModel);
+                }
+
+                modelSelect.disabled = false;
+                statusEl.textContent = `${availableModels.length} available`;
+            } catch (error) {
+                console.error('Failed to discover models:', error);
+                statusEl.textContent = 'Discovery failed';
+                modelSelect.innerHTML = '<option value="">Failed to discover models</option>';
+            }
+        }
+
+        // Handle model selection
+        document.getElementById('modelSelect').addEventListener('change', (e) => {
+            selectedModel = e.target.value;
+            localStorage.setItem('claude_model', selectedModel);
+            console.log('Selected model:', selectedModel);
+        });
 
         // Check if API key is configured server-side
         async function checkServerConfig() {
@@ -508,6 +776,9 @@
                         document.getElementById('apiKeyStatus').style.display = 'inline-block';
                     }
                 }
+
+                // Discover models after checking config
+                await discoverModels();
             } catch (error) {
                 console.error('Failed to check server config:', error);
             }
@@ -515,7 +786,8 @@
 
         checkServerConfig();
 
-        // Save API key on input
+        // Save API key on input and rediscover models
+        let apiKeyChangeTimeout;
         document.getElementById('apiKeyInput').addEventListener('input', (e) => {
             apiKey = e.target.value.trim();
             localStorage.setItem('anthropic_api_key', apiKey);
@@ -523,6 +795,14 @@
             if (apiKey) {
                 document.getElementById('apiKeySection').classList.add('configured');
                 document.getElementById('apiKeyStatus').style.display = 'inline-block';
+
+                // Debounce model discovery when API key changes
+                clearTimeout(apiKeyChangeTimeout);
+                apiKeyChangeTimeout = setTimeout(() => {
+                    if (apiKey.startsWith('sk-ant-')) {
+                        discoverModels();
+                    }
+                }, 1000);
             } else {
                 document.getElementById('apiKeySection').classList.remove('configured');
                 document.getElementById('apiKeyStatus').style.display = 'none';
@@ -741,7 +1021,7 @@
                 const response = await fetch('/api/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message, apiKey }),
+                    body: JSON.stringify({ message, apiKey, model: selectedModel }),
                     signal: abortController.signal
                 });
 
@@ -816,21 +1096,33 @@
                 `;
             } else if (step.type === 'tool_use') {
                 content = `
-                    <div class="step-header">
-                        <span class="step-type">Tool Use</span>
+                    <div class="step-header tool-use-toggle" onclick="toggleToolUse(this)">
+                        <span class="step-type">Tool Use: <span style="font-family: 'Monaco', 'Courier New', monospace; color: #f0883e;">${step.toolName}</span></span>
                         <span class="step-time">${time}</span>
                     </div>
-                    <div class="step-tool-name">${step.toolName}</div>
-                    <div class="step-content">${escapeHtml(step.content)}</div>
-                    ${step.toolInput ? `<div class="step-tool-input">${escapeHtml(JSON.stringify(step.toolInput, null, 2))}</div>` : ''}
+                    <div class="tool-use-content">
+                        ${step.toolInput ? `<div class="step-tool-input">${escapeHtml(JSON.stringify(step.toolInput, null, 2))}</div>` : '<div style="color: #8b949e; font-style: italic;">No arguments</div>'}
+                    </div>
+                `;
+            } else if (step.type === 'tool_result') {
+                content = `
+                    <div class="step-header tool-result-toggle" onclick="toggleToolResult(this)">
+                        <span class="step-type">${step.type.replace('_', ' ')}</span>
+                        <span class="step-time">${time}</span>
+                    </div>
+                    <div class="tool-result-content">
+                        <div class="step-content">${escapeHtml(step.content)}</div>
+                    </div>
                 `;
             } else {
+                // For assistant messages (thought, response), render markdown
+                const isAssistantMessage = step.type === 'thought' || step.type === 'response';
                 content = `
                     <div class="step-header">
                         <span class="step-type">${step.type.replace('_', ' ')}</span>
                         <span class="step-time">${time}</span>
                     </div>
-                    <div class="step-content">${escapeHtml(step.content)}</div>
+                    <div class="step-content${isAssistantMessage ? ' markdown' : ''}">${isAssistantMessage ? renderMarkdown(step.content) : escapeHtml(step.content)}</div>
                 `;
             }
 
@@ -839,10 +1131,34 @@
             messagesContainer.scrollTop = messagesContainer.scrollHeight;
         }
 
+        function toggleToolUse(headerEl) {
+            headerEl.classList.toggle('expanded');
+            const contentEl = headerEl.nextElementSibling;
+            contentEl.classList.toggle('visible');
+        }
+
+        function toggleToolResult(headerEl) {
+            headerEl.classList.toggle('expanded');
+            const contentEl = headerEl.nextElementSibling;
+            contentEl.classList.toggle('visible');
+        }
+
         function escapeHtml(text) {
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
+        }
+
+        function renderMarkdown(text) {
+            // Use marked.js to render markdown with sanitization
+            if (typeof marked !== 'undefined') {
+                return marked.parse(text, {
+                    breaks: true,
+                    gfm: true
+                });
+            }
+            // Fallback if marked is not loaded
+            return escapeHtml(text);
         }
 
         // State management functions
@@ -851,8 +1167,15 @@
             container.innerHTML = '<div class="empty-state"><p>Loading actions...</p></div>';
 
             try {
-                const response = await fetch('/api/actions');
-                const actions = await response.json();
+                const [actionsResponse, statesResponse] = await Promise.all([
+                    fetch('/api/actions'),
+                    fetch('/api/action-states')
+                ]);
+                const actions = await actionsResponse.json();
+                const actionStates = await statesResponse.json();
+
+                // Create a map of action states by key
+                const statesMap = new Map(actionStates.map(s => [s.key, s.value]));
 
                 if (actions.length === 0) {
                     container.innerHTML = `
@@ -866,7 +1189,12 @@
 
                 container.innerHTML = `
                     <div class="actions-grid">
-                        ${actions.map(action => `
+                        ${actions.map(action => {
+                            // Find state for this action (could have multiple state keys with parameters)
+                            const relatedStates = actionStates.filter(s => s.key.startsWith(action.name));
+                            const hasState = relatedStates.length > 0;
+
+                            return `
                             <div class="action-card">
                                 <div class="action-header">
                                     <div class="action-name">${action.name}</div>
@@ -877,16 +1205,32 @@
                                     <span>Used: ${action.usageCount}x</span>
                                     <span>${action.isDynamic ? '🔄 Dynamic' : '📌 Static'}</span>
                                 </div>
+                                ${hasState ? `
+                                    <div style="margin-top: 12px; padding: 8px; background: #0d1117; border-radius: 4px; border: 1px solid #30363d;">
+                                        <div style="font-size: 11px; color: #8b949e; margin-bottom: 4px; font-weight: 600;">CURRENT STATE:</div>
+                                        ${relatedStates.map(s => `
+                                            <div style="margin-bottom: 8px;">
+                                                <div style="font-size: 10px; color: #6e7681; font-family: monospace; margin-bottom: 2px;">${s.key}</div>
+                                                <div style="font-size: 12px; color: #c9d1d9; white-space: pre-wrap; word-wrap: break-word;">${escapeHtml(s.value)}</div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                ` : ''}
                                 <div style="display: flex; gap: 8px; margin-top: 12px;">
                                     <button class="execute-btn" onclick="executeActionFromState('${action.name}')" style="flex: 1;">
                                         Execute
                                     </button>
+                                    ${hasState ? `
+                                        <button onclick="clearActionStates('${action.name}')" style="background: #f0883e; padding: 8px 16px;">
+                                            Clear State
+                                        </button>
+                                    ` : ''}
                                     <button onclick="deleteAction('${action.name}')" style="background: #da3633; padding: 8px 16px;">
                                         Delete
                                     </button>
                                 </div>
                             </div>
-                        `).join('')}
+                        `}).join('')}
                     </div>
                 `;
             } catch (error) {
@@ -896,6 +1240,33 @@
                         <p>${error.message}</p>
                     </div>
                 `;
+            }
+        }
+
+        async function clearActionStates(actionName) {
+            try {
+                // Get all state keys for this action
+                const response = await fetch('/api/action-states');
+                const actionStates = await response.json();
+                const relatedStates = actionStates.filter(s => s.key.startsWith(actionName));
+
+                if (relatedStates.length === 0) {
+                    return;
+                }
+
+                if (!confirm(`Clear state for ${relatedStates.length} variant(s) of "${actionName}"?`)) {
+                    return;
+                }
+
+                // Delete all related states
+                await Promise.all(relatedStates.map(s =>
+                    fetch(`/api/action-states/${encodeURIComponent(s.key)}`, { method: 'DELETE' })
+                ));
+
+                showResult(`Cleared state for ${actionName}`, false);
+                loadAllActions(); // Reload the list
+            } catch (error) {
+                showResult('Error clearing action state: ' + error.message, true);
             }
         }
 

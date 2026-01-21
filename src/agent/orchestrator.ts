@@ -53,6 +53,7 @@ export class AgentOrchestrator {
       iteration++;
 
       try {
+        console.error(`[Agent] Iteration ${iteration}, sending ${messages.length} messages to Claude`);
         const response = await this.client.messages.create({
           model: this.model,
           max_tokens: 4096,
@@ -60,11 +61,14 @@ export class AgentOrchestrator {
           messages,
         });
 
-        // Process response content
-        let hasToolUse = false;
+        console.error(`[Agent] Response received, stop_reason: ${response.stop_reason}`);
+        console.error(`[Agent] Response content blocks: ${response.content.length}`);
+
+        // Collect all content blocks first
         const assistantContent: Array<
           Anthropic.TextBlockParam | Anthropic.ToolUseBlockParam
         > = [];
+        const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
 
         for (const block of response.content) {
           if (block.type === 'text') {
@@ -77,7 +81,6 @@ export class AgentOrchestrator {
               assistantContent.push(block);
             }
           } else if (block.type === 'tool_use') {
-            hasToolUse = true;
             addStep({
               type: 'tool_use',
               content: `Calling ${block.name}`,
@@ -86,76 +89,74 @@ export class AgentOrchestrator {
               timestamp: Date.now(),
             });
             assistantContent.push(block);
+            toolUses.push({
+              id: block.id,
+              name: block.name,
+              input: block.input as Record<string, unknown>,
+            });
+          }
+        }
 
-            // Execute the tool via MCP client
-            const toolResult = await this.executeTool(
-              block.name,
-              block.input as Record<string, unknown>
-            );
+        // If we have tool uses, add assistant message with ALL content, then execute tools
+        if (toolUses.length > 0) {
+          console.error(`[Agent] Processing ${toolUses.length} tool use(s)`);
+
+          // Add assistant message with all content blocks
+          messages.push({
+            role: 'assistant',
+            content: assistantContent,
+          });
+
+          // Execute all tools and collect results
+          const toolResults: Array<Anthropic.ToolResultBlockParam> = [];
+          for (const toolUse of toolUses) {
+            console.error(`[Agent] → Tool Call: ${toolUse.name}`);
+            console.error(`[Agent]   Input: ${JSON.stringify(toolUse.input, null, 2)}`);
+
+            const toolResult = await this.executeTool(toolUse.name, toolUse.input);
+
+            console.error(`[Agent] ← Tool Result: ${toolUse.name}`);
+            console.error(`[Agent]   Output: ${toolResult}`);
 
             addStep({
               type: 'tool_result',
               content: toolResult,
-              toolName: block.name,
+              toolName: toolUse.name,
               timestamp: Date.now(),
             });
 
-            // Add tool result to messages
-            messages.push({
-              role: 'assistant',
-              content: assistantContent,
+            toolResults.push({
+              type: 'tool_result',
+              tool_use_id: toolUse.id,
+              content: toolResult,
             });
-
-            messages.push({
-              role: 'user',
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: block.id,
-                  content: toolResult,
-                },
-              ],
-            });
-
-            // Reset for next iteration
-            assistantContent.length = 0;
           }
+
+          // Add all tool results in one user message
+          messages.push({
+            role: 'user',
+            content: toolResults,
+          });
+
+          continue; // Continue the loop for next iteration
         }
 
-        // If no tool use, we're done
-        if (!hasToolUse) {
-          const textBlocks = response.content.filter(
-            (block): block is Anthropic.TextBlock => block.type === 'text'
-          );
-          finalResponse = textBlocks.map((block) => block.text).join('\n');
+        // No tool use, we're done
+        console.error('[Agent] No tool use, completing task');
+        const textBlocks = response.content.filter(
+          (block): block is Anthropic.TextBlock => block.type === 'text'
+        );
+        finalResponse = textBlocks.map((block) => block.text).join('\n');
 
+        if (finalResponse) {
           addStep({
             type: 'response',
             content: finalResponse,
             timestamp: Date.now(),
           });
-
-          break;
         }
 
-        // Check stop reason
-        if (response.stop_reason === 'end_turn') {
-          // Agent decided to stop
-          const textBlocks = response.content.filter(
-            (block): block is Anthropic.TextBlock => block.type === 'text'
-          );
-          finalResponse = textBlocks.map((block) => block.text).join('\n');
-
-          if (finalResponse) {
-            addStep({
-              type: 'response',
-              content: finalResponse,
-              timestamp: Date.now(),
-            });
-          }
-
-          break;
-        }
+        break;
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : 'Unknown error';
@@ -214,6 +215,14 @@ export class AgentOrchestrator {
       );
     }
 
-    return JSON.stringify({ error: `Unknown tool: ${toolName}` });
+    // If we get here, the agent is trying to call something that's not a tool
+    return JSON.stringify({
+      error: `ERROR: "${toolName}" is not a tool!\n\n` +
+             `You have ONLY 2 tools:\n` +
+             `  1. search_actions - find available actions\n` +
+             `  2. execute_action - run a discovered action\n\n` +
+             `If "${toolName}" is an action you discovered, use execute_action instead:\n` +
+             `  execute_action with action_name="${toolName}"`
+    });
   }
 }

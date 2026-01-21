@@ -26,4 +26,6 @@ export interface State {
     result: ActionExecutionResult;
     timestamp: number;
   }>;
+  // Track state of stateful actions (e.g., lights on/off, door locked/unlocked)
+  actionStates: Map<string, any>;
 }
