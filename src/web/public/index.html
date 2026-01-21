@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #0f1419;
+            color: #e6edf3;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            margin-bottom: 30px;
+            border-bottom: 1px solid #30363d;
+            padding-bottom: 20px;
+        }
+
+        h1 {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #8b949e;
+            font-size: 16px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 4px 12px;
+            background: #1f6feb;
+            border-radius: 12px;
+            font-size: 12px;
+            margin-left: 10px;
+        }
+
+        .search-section {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        input {
+            flex: 1;
+            padding: 12px;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            color: #e6edf3;
+            font-size: 14px;
+        }
+
+        button {
+            padding: 12px 24px;
+            background: #238636;
+            border: none;
+            border-radius: 6px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background: #2ea043;
+        }
+
+        button:disabled {
+            background: #21262d;
+            color: #8b949e;
+            cursor: not-allowed;
+        }
+
+        .actions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .action-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 16px;
+            transition: border-color 0.2s;
+        }
+
+        .action-card:hover {
+            border-color: #58a6ff;
+        }
+
+        .action-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 10px;
+        }
+
+        .action-name {
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 14px;
+            color: #58a6ff;
+            font-weight: 600;
+        }
+
+        .action-category {
+            font-size: 11px;
+            padding: 2px 8px;
+            background: #21262d;
+            border-radius: 10px;
+            color: #8b949e;
+        }
+
+        .action-description {
+            color: #c9d1d9;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        .action-meta {
+            display: flex;
+            gap: 15px;
+            font-size: 12px;
+            color: #8b949e;
+            margin-bottom: 12px;
+        }
+
+        .execute-btn {
+            width: 100%;
+            padding: 8px;
+            background: #1f6feb;
+            font-size: 13px;
+        }
+
+        .execute-btn:hover {
+            background: #388bfd;
+        }
+
+        .result-popup {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #161b22;
+            border: 1px solid #238636;
+            border-radius: 6px;
+            padding: 16px;
+            max-width: 400px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+        }
+
+        .result-popup.error {
+            border-color: #da3633;
+        }
+
+        .result-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #238636;
+        }
+
+        .result-popup.error .result-title {
+            color: #da3633;
+        }
+
+        .result-output {
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 12px;
+            color: #c9d1d9;
+            word-wrap: break-word;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #8b949e;
+        }
+
+        .empty-state h2 {
+            margin-bottom: 10px;
+            color: #c9d1d9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>MCP Simulator <span class="status" id="status">Connected</span></h1>
+            <p class="subtitle">Universal gateway to everything. Search and execute any action.</p>
+        </header>
+
+        <div class="search-section">
+            <div class="search-box">
+                <input
+                    type="text"
+                    id="searchInput"
+                    placeholder="What do you want to do? (e.g., 'control lights', 'check weather', 'open bridge')"
+                    autocomplete="off"
+                />
+                <button onclick="searchActions()" id="searchBtn">Search</button>
+            </div>
+        </div>
+
+        <div id="actionsContainer"></div>
+    </div>
+
+    <script>
+        let ws;
+
+        function connectWebSocket() {
+            ws = new WebSocket(`ws://${location.host}`);
+
+            ws.onopen = () => {
+                document.getElementById('status').textContent = 'Connected';
+                document.getElementById('status').style.background = '#238636';
+            };
+
+            ws.onclose = () => {
+                document.getElementById('status').textContent = 'Disconnected';
+                document.getElementById('status').style.background = '#da3633';
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === 'state_update') {
+                    console.log('State updated:', data);
+                }
+            };
+        }
+
+        connectWebSocket();
+
+        document.getElementById('searchInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') searchActions();
+        });
+
+        async function searchActions() {
+            const query = document.getElementById('searchInput').value.trim();
+            if (!query) return;
+
+            const btn = document.getElementById('searchBtn');
+            btn.disabled = true;
+            btn.textContent = 'Searching...';
+
+            try {
+                const response = await fetch(`/api/actions/search?q=${encodeURIComponent(query)}`);
+                const actions = await response.json();
+                displayActions(actions);
+            } catch (error) {
+                showResult('Error searching actions: ' + error.message, true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Search';
+            }
+        }
+
+        function displayActions(actions) {
+            const container = document.getElementById('actionsContainer');
+
+            if (actions.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <h2>No actions found</h2>
+                        <p>Try a different search query</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="actions-grid">
+                    ${actions.map(action => `
+                        <div class="action-card">
+                            <div class="action-header">
+                                <div class="action-name">${action.name}</div>
+                                <div class="action-category">${action.category || 'general'}</div>
+                            </div>
+                            <div class="action-description">${action.description}</div>
+                            <div class="action-meta">
+                                <span>Used: ${action.usageCount}x</span>
+                                <span>${action.isDynamic ? '🔄 Dynamic' : '📌 Static'}</span>
+                            </div>
+                            <button class="execute-btn" onclick="executeAction('${action.name}')">
+                                Execute
+                            </button>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        async function executeAction(actionName) {
+            try {
+                const response = await fetch('/api/actions/execute', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action_name: actionName, parameters: {} })
+                });
+
+                const result = await response.json();
+                showResult(`${actionName}:\n${result.output}`, !result.success);
+            } catch (error) {
+                showResult('Error executing action: ' + error.message, true);
+            }
+        }
+
+        function showResult(message, isError = false) {
+            const existing = document.querySelector('.result-popup');
+            if (existing) existing.remove();
+
+            const popup = document.createElement('div');
+            popup.className = 'result-popup' + (isError ? ' error' : '');
+            popup.innerHTML = `
+                <div class="result-title">${isError ? 'Error' : 'Success'}</div>
+                <div class="result-output">${message}</div>
+            `;
+            document.body.appendChild(popup);
+
+            setTimeout(() => popup.remove(), 5000);
+        }
+    </script>
+</body>
+</html>
