@@ -17,10 +17,10 @@ app.use(express.static('src/web/public'));
 // API endpoints
 app.get('/api/actions', async (req, res) => {
   try {
-    // Get all actions by searching with empty query
-    const result = await mcpClient.searchActions('', 1000);
-    const parsed = JSON.parse(result);
-    res.json(parsed.actions || []);
+    // Get all actions directly from state (don't generate new ones)
+    const stateManager = mcpClient.getServer().getStateManager();
+    const actions = stateManager.getAllActions();
+    res.json(actions);
   } catch (error) {
     res.status(500).json({ error: 'Failed to get actions' });
   }

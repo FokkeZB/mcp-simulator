@@ -18,10 +18,13 @@ export class AgentOrchestrator {
   private client: Anthropic;
   private mcpClient: MCPClientWrapper;
   private maxIterations: number = 15;
+  private model: string;
 
-  constructor(apiKey: string, mcpClient: MCPClientWrapper) {
+  constructor(apiKey: string, mcpClient: MCPClientWrapper, model?: string) {
     this.client = new Anthropic({ apiKey });
     this.mcpClient = mcpClient;
+    this.model = model || process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022';
+    console.error(`[Agent] Using model: ${this.model}`);
   }
 
   async executeTask(
@@ -51,7 +54,7 @@ export class AgentOrchestrator {
 
       try {
         const response = await this.client.messages.create({
-          model: 'claude-3-5-sonnet-latest',
+          model: this.model,
           max_tokens: 4096,
           tools: await this.getTools(),
           messages,
