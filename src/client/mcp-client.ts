@@ -71,4 +71,8 @@ export class MCPClientWrapper {
   getClient(): Client {
     return this.client;
   }
+
+  getServer(): MCPSimulatorServer {
+    return this.server;
+  }
 }

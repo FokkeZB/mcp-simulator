@@ -81,4 +81,14 @@ export class StateManager {
     }
     return this.state.executionHistory;
   }
+
+  deleteAction(name: string): boolean {
+    return this.state.actions.delete(name);
+  }
+
+  async clearAllState(): Promise<void> {
+    this.state.actions.clear();
+    this.state.executionHistory = [];
+    await this.save();
+  }
 }

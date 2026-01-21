@@ -211,4 +211,9 @@ export class MCPSimulatorServer {
     await this.connectTransport(transport);
     console.error('[MCP] Server running on stdio');
   }
+
+  // State management methods for web UI
+  getStateManager(): StateManager {
+    return this.stateManager;
+  }
 }

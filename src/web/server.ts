@@ -69,6 +69,36 @@ app.get('/api/history', (req, res) => {
   res.json([]);
 });
 
+// Delete a specific action
+app.delete('/api/actions/:name', async (req, res) => {
+  try {
+    const stateManager = mcpClient.getServer().getStateManager();
+    const deleted = stateManager.deleteAction(req.params.name);
+
+    if (deleted) {
+      await stateManager.save();
+      broadcastStateUpdate();
+      res.json({ success: true, message: 'Action deleted' });
+    } else {
+      res.status(404).json({ error: 'Action not found' });
+    }
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete action' });
+  }
+});
+
+// Clear all state
+app.delete('/api/actions', async (req, res) => {
+  try {
+    const stateManager = mcpClient.getServer().getStateManager();
+    await stateManager.clearAllState();
+    broadcastStateUpdate();
+    res.json({ success: true, message: 'All state cleared' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to clear state' });
+  }
+});
+
 // Check if API key is configured server-side
 app.get('/api/config', (req, res) => {
   res.json({
