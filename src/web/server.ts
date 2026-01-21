@@ -73,6 +73,13 @@ app.get('/api/history', (req, res) => {
   res.json(history);
 });
 
+// Check if API key is configured server-side
+app.get('/api/config', (req, res) => {
+  res.json({
+    hasApiKey: !!process.env.ANTHROPIC_API_KEY,
+  });
+});
+
 // Chat endpoint with streaming
 app.post('/api/chat', async (req, res) => {
   const { message, apiKey } = req.body;

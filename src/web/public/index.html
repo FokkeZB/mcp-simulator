@@ -476,13 +476,33 @@
         let ws;
         let apiKey = localStorage.getItem('anthropic_api_key') || '';
         let abortController = null;
+        let serverHasApiKey = false;
 
-        // Initialize API key input
-        if (apiKey) {
-            document.getElementById('apiKeyInput').value = apiKey;
-            document.getElementById('apiKeySection').classList.add('configured');
-            document.getElementById('apiKeyStatus').style.display = 'inline-block';
+        // Check if API key is configured server-side
+        async function checkServerConfig() {
+            try {
+                const response = await fetch('/api/config');
+                const config = await response.json();
+
+                serverHasApiKey = config.hasApiKey;
+
+                if (config.hasApiKey) {
+                    // Hide API key section if configured server-side
+                    document.getElementById('apiKeySection').style.display = 'none';
+                } else {
+                    // Initialize API key input from localStorage
+                    if (apiKey) {
+                        document.getElementById('apiKeyInput').value = apiKey;
+                        document.getElementById('apiKeySection').classList.add('configured');
+                        document.getElementById('apiKeyStatus').style.display = 'inline-block';
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to check server config:', error);
+            }
         }
+
+        checkServerConfig();
 
         // Save API key on input
         document.getElementById('apiKeyInput').addEventListener('input', (e) => {
@@ -634,7 +654,7 @@
             const message = document.getElementById('chatInput').value.trim();
             if (!message) return;
 
-            if (!apiKey) {
+            if (!apiKey && !serverHasApiKey) {
                 showResult('Please enter your Anthropic API key first', true);
                 return;
             }
