@@ -41,9 +41,10 @@ export class MCPClientWrapper {
       arguments: { query, limit },
     });
 
-    return result.content
+    const content = result.content as Array<{ type: string; text?: string }>;
+    return content
       .filter((c) => c.type === 'text')
-      .map((c) => (c as { type: 'text'; text: string }).text)
+      .map((c) => c.text || '')
       .join('\n');
   }
 
@@ -56,9 +57,10 @@ export class MCPClientWrapper {
       arguments: { action_name: actionName, parameters },
     });
 
-    return result.content
+    const content = result.content as Array<{ type: string; text?: string }>;
+    return content
       .filter((c) => c.type === 'text')
-      .map((c) => (c as { type: 'text'; text: string }).text)
+      .map((c) => c.text || '')
       .join('\n');
   }
 
