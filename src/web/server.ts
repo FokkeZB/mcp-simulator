@@ -1,8 +1,10 @@
+import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
 import { StateManager } from '../state/persistence.js';
 import { ActionGenerator } from '../generator/action-generator.js';
+import { AgentOrchestrator } from '../agent/orchestrator.js';
 
 const app = express();
 const server = createServer(app);
@@ -69,6 +71,57 @@ app.get('/api/history', (req, res) => {
   const actionName = req.query.action as string | undefined;
   const history = stateManager.getExecutionHistory(actionName);
   res.json(history);
+});
+
+// Chat endpoint with streaming
+app.post('/api/chat', async (req, res) => {
+  const { message, apiKey } = req.body;
+
+  if (!message) {
+    return res.status(400).json({ error: 'Message is required' });
+  }
+
+  // Use provided API key or fallback to environment variable
+  const actualApiKey = apiKey || process.env.ANTHROPIC_API_KEY;
+
+  if (!actualApiKey) {
+    return res
+      .status(400)
+      .json({ error: 'API key is required (provide in UI or set ANTHROPIC_API_KEY env variable)' });
+  }
+
+  // Set up SSE
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+
+  try {
+    const orchestrator = new AgentOrchestrator(
+      actualApiKey,
+      stateManager,
+      actionGenerator
+    );
+
+    await orchestrator.executeTask(message, (step) => {
+      // Send step as SSE
+      res.write(`data: ${JSON.stringify(step)}\n\n`);
+    });
+
+    // Send done signal
+    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+    res.end();
+  } catch (error) {
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
+    res.write(
+      `data: ${JSON.stringify({
+        type: 'error',
+        content: errorMessage,
+        timestamp: Date.now(),
+      })}\n\n`
+    );
+    res.end();
+  }
 });
 
 // WebSocket for real-time updates

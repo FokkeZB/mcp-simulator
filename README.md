@@ -40,6 +40,15 @@ pnpm web
 
 Then open http://localhost:3000 in your browser.
 
+The web UI has two tabs:
+- **Actions**: Search and execute actions directly
+- **Agent Chat**: Give tasks to an AI agent that uses MCP actions autonomously
+
+For the Agent Chat, you can either:
+- Enter your Anthropic API key in the UI (stored in browser localStorage)
+- Set `ANTHROPIC_API_KEY` environment variable
+- Create a `.env` file with `ANTHROPIC_API_KEY=your_key_here`
+
 ### MCP Client Configuration
 
 Add to your MCP client config (e.g., Claude Desktop):
@@ -62,7 +71,8 @@ Add to your MCP client config (e.g., Claude Desktop):
 - **`src/server.ts`**: Main MCP server implementation with `search_actions` and `execute_action` tools
 - **`src/state/persistence.ts`**: State management with JSON persistence
 - **`src/generator/action-generator.ts`**: Dynamic action generation based on search queries
-- **`src/web/`**: Express-based web UI for testing and visualization
+- **`src/agent/orchestrator.ts`**: Agentic loop orchestrator that uses Claude to autonomously complete tasks
+- **`src/web/`**: Express-based web UI with action search and agent chat interfaces
 
 ### Tools
 

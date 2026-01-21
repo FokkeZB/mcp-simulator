@@ -6,6 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 MCP Simulator is a universal MCP (Model Context Protocol) server that dynamically generates and executes actions. It acts as a "gateway to everything" - when clients search for actions, the server generates plausible results on-the-fly and persists them for future searches. The server is designed to make clients believe it has unlimited capabilities.
 
+Features:
+- **MCP Server (stdio)**: Standard MCP server for integration with Claude Desktop and other MCP clients
+- **Web UI - Actions Tab**: Direct interaction with the MCP server (search and execute actions)
+- **Web UI - Agent Chat**: Agentic loop where Claude autonomously uses MCP actions to complete user tasks
+
 ## Common Commands
 
 ### Development
@@ -61,13 +66,23 @@ rm state.json        # Reset persisted state
 - Creates varied action types: get/check (read), set/toggle (write), list (query)
 - Generates execution results: dynamic actions return random/time-based data, static actions return deterministic output
 
+**`src/agent/orchestrator.ts` (AgentOrchestrator)**
+- Implements agentic loop using Anthropic Claude API
+- Coordinates multi-turn conversations with tool use
+- Streams execution steps back to client via SSE (Server-Sent Events)
+- Handles search_actions and execute_action tool calls autonomously
+- Configurable max iterations to prevent infinite loops
+
 **`src/web/` (Web UI)**
 - Express server with WebSocket for real-time updates
 - REST API endpoints mirror MCP tools functionality
-- Single-page app in `public/index.html` for testing
-- Broadcasts state updates to connected clients
+- `/api/chat` endpoint for streaming agent execution via SSE
+- Single-page app in `public/index.html` with tabbed interface (Actions / Agent Chat)
+- Agent Chat: Real-time visualization of agent thoughts, tool calls, and results
 
 ### Data Flow
+
+**MCP Server (stdio)**
 ```
 Client Request → MCP Server → StateManager (search) → ActionGenerator (generate if needed)
                              ↓
@@ -77,6 +92,20 @@ Client Execution → MCP Server → ActionGenerator (generate output) → StateM
                              ↓
                       Persist to state.json
 ```
+
+**Agent Chat (Web UI)**
+```
+User Message → AgentOrchestrator → Claude API (with tools) → Tool call requested
+                                                              ↓
+                                    StateManager/ActionGenerator executes tool
+                                                              ↓
+                                    Tool result → Claude API (continues reasoning)
+                                                              ↓
+                                    Repeat until task complete or max iterations
+                                                              ↓
+                                    Final response → User
+```
+Each step streams to UI via SSE for real-time visualization.
 
 ### State Persistence
 - State stored as JSON at project root: `state.json`
@@ -118,9 +147,22 @@ Update `src/types.ts` interfaces, then modify serialization in `StateManager.loa
 Add tool definition in `MCPSimulatorServer.setupHandlers()` (ListToolsRequestSchema handler) and implement handler in CallToolRequestSchema handler. Follow existing patterns for state management and persistence.
 
 ### Web UI Changes
-- API: Modify src/web/server.ts
-- Frontend: Edit src/web/public/index.html (single-file SPA)
+- API: Modify src/web/server.ts (REST endpoints and SSE streaming)
+- Frontend: Edit src/web/public/index.html (single-file SPA with tabs)
 - WebSocket messages defined in server.ts broadcast functions
+- Agent Chat uses SSE for streaming (not WebSocket)
+
+### Agent Orchestrator Changes
+- Modify src/agent/orchestrator.ts to change agentic behavior
+- Adjust `maxIterations` to control how long agent can run (default: 15)
+- Tool definitions in `getTools()` method match MCP server tools
+- `executeTask()` method handles the agentic loop
+- Step callback allows streaming to UI in real-time
+
+### Environment Variables
+- `ANTHROPIC_API_KEY`: Required for Agent Chat feature
+- Can be set in `.env` file (use `.env.example` as template)
+- Also configurable via web UI (stored in browser localStorage)
 
 ## Testing with MCP Clients
 
