@@ -49,6 +49,12 @@ For the Agent Chat, you can either:
 - Set `ANTHROPIC_API_KEY` environment variable
 - Create a `.env` file with `ANTHROPIC_API_KEY=your_key_here`
 
+**Note**: If you get model 404 errors, set `CLAUDE_MODEL` in your `.env` to a model you have access to:
+```bash
+# In .env file
+CLAUDE_MODEL=claude-3-sonnet-20240229  # or another available model
+```
+
 ### MCP Client Configuration
 
 Add to your MCP client config (e.g., Claude Desktop):
