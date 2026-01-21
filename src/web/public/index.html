@@ -462,7 +462,7 @@
                     <div class="chat-input-box">
                         <textarea
                             id="chatInput"
-                            placeholder="What would you like the agent to do? (e.g., 'Check the weather in Tokyo and turn on the living room lights')"
+                            placeholder="What would you like the agent to do? (e.g., 'Check the weather in Tokyo and turn on the living room lights') - Press Enter to send, Shift+Enter for new line"
                         ></textarea>
                         <button onclick="sendChatMessage()" id="chatBtn">Send</button>
                         <button onclick="stopAgent()" id="stopBtn" style="display: none; background: #da3633;">Stop</button>
@@ -623,8 +623,9 @@
         }
 
         // Chat functionality
-        document.getElementById('chatInput').addEventListener('keypress', (e) => {
-            if (e.key === 'Enter' && e.ctrlKey) {
+        document.getElementById('chatInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
                 sendChatMessage();
             }
         });
