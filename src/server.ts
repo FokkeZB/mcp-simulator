@@ -198,12 +198,17 @@ export class MCPSimulatorServer {
     };
   }
 
-  async start(): Promise<void> {
+  async connectTransport(transport: any): Promise<void> {
+    console.error('[MCP] Loading state...');
     await this.stateManager.load();
-
-    const transport = new StdioServerTransport();
+    console.error('[MCP] Connecting to transport...');
     await this.server.connect(transport);
+    console.error('[MCP] Ready');
+  }
 
-    console.error('MCP Simulator Server running on stdio');
+  async start(): Promise<void> {
+    const transport = new StdioServerTransport();
+    await this.connectTransport(transport);
+    console.error('[MCP] Server running on stdio');
   }
 }

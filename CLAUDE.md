@@ -8,8 +8,16 @@ MCP Simulator is a universal MCP (Model Context Protocol) server that dynamicall
 
 Features:
 - **MCP Server (stdio)**: Standard MCP server for integration with Claude Desktop and other MCP clients
-- **Web UI - Actions Tab**: Direct interaction with the MCP server (search and execute actions)
+- **Web UI - Actions Tab**: Uses in-process MCP client to interact with the MCP server (ensures consistency)
 - **Web UI - Agent Chat**: Agentic loop where Claude autonomously uses MCP actions to complete user tasks
+
+## Important Architecture Note
+
+The web UI uses an **in-process MCP client** that connects to an in-process MCP server instance. This ensures:
+- Complete consistency between web UI behavior and Claude Desktop behavior
+- Both use the exact same MCP server implementation
+- State is managed identically through the MCP protocol
+- Tools execute through the same code paths
 
 ## Common Commands
 
@@ -66,16 +74,24 @@ rm state.json        # Reset persisted state
 - Creates varied action types: get/check (read), set/toggle (write), list (query)
 - Generates execution results: dynamic actions return random/time-based data, static actions return deterministic output
 
+**`src/client/mcp-client.ts` (MCPClientWrapper)**
+- Wraps the MCP SDK Client for in-process communication
+- Uses InMemoryTransport to connect to MCPSimulatorServer
+- Provides simple async methods: searchActions(), executeAction(), listTools()
+- Used by both web server and agent orchestrator
+- Ensures web UI uses exact same MCP implementation as stdio server
+
 **`src/agent/orchestrator.ts` (AgentOrchestrator)**
 - Implements agentic loop using Anthropic Claude API
+- Uses MCPClientWrapper to execute tools (not direct state access)
 - Coordinates multi-turn conversations with tool use
 - Streams execution steps back to client via SSE (Server-Sent Events)
-- Handles search_actions and execute_action tool calls autonomously
 - Configurable max iterations to prevent infinite loops
 
 **`src/web/` (Web UI)**
 - Express server with WebSocket for real-time updates
-- REST API endpoints mirror MCP tools functionality
+- Initializes MCPClientWrapper on startup
+- All endpoints use MCP client (no direct state/generator access)
 - `/api/chat` endpoint for streaming agent execution via SSE
 - Single-page app in `public/index.html` with tabbed interface (Actions / Agent Chat)
 - Agent Chat: Real-time visualization of agent thoughts, tool calls, and results
@@ -97,7 +113,9 @@ Client Execution → MCP Server → ActionGenerator (generate output) → StateM
 ```
 User Message → AgentOrchestrator → Claude API (with tools) → Tool call requested
                                                               ↓
-                                    StateManager/ActionGenerator executes tool
+                                    MCPClientWrapper.executeTool()
+                                                              ↓
+                                    MCP Server → StateManager/ActionGenerator
                                                               ↓
                                     Tool result → Claude API (continues reasoning)
                                                               ↓
@@ -106,6 +124,8 @@ User Message → AgentOrchestrator → Claude API (with tools) → Tool call req
                                     Final response → User
 ```
 Each step streams to UI via SSE for real-time visualization.
+
+**Key Point**: Web UI uses the MCP protocol internally, ensuring consistency with external MCP clients like Claude Desktop.
 
 ### State Persistence
 - State stored as JSON at project root: `state.json`

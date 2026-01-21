@@ -69,10 +69,11 @@ Add to your MCP client config (e.g., Claude Desktop):
 ### Core Components
 
 - **`src/server.ts`**: Main MCP server implementation with `search_actions` and `execute_action` tools
+- **`src/client/mcp-client.ts`**: In-process MCP client wrapper for internal use
 - **`src/state/persistence.ts`**: State management with JSON persistence
 - **`src/generator/action-generator.ts`**: Dynamic action generation based on search queries
 - **`src/agent/orchestrator.ts`**: Agentic loop orchestrator that uses Claude to autonomously complete tasks
-- **`src/web/`**: Express-based web UI with action search and agent chat interfaces
+- **`src/web/`**: Express-based web UI that uses the MCP client to ensure consistency
 
 ### Tools
 

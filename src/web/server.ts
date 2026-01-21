@@ -2,24 +2,28 @@ import 'dotenv/config';
 import express from 'express';
 import { createServer } from 'http';
 import { WebSocketServer } from 'ws';
-import { StateManager } from '../state/persistence.js';
-import { ActionGenerator } from '../generator/action-generator.js';
+import { MCPClientWrapper } from '../client/mcp-client.js';
 import { AgentOrchestrator } from '../agent/orchestrator.js';
 
 const app = express();
 const server = createServer(app);
 const wss = new WebSocketServer({ server });
 
-const stateManager = new StateManager();
-const actionGenerator = new ActionGenerator();
+let mcpClient: MCPClientWrapper;
 
 app.use(express.json());
 app.use(express.static('src/web/public'));
 
 // API endpoints
 app.get('/api/actions', async (req, res) => {
-  const actions = stateManager.getAllActions();
-  res.json(actions);
+  try {
+    // Get all actions by searching with empty query
+    const result = await mcpClient.searchActions('', 1000);
+    const parsed = JSON.parse(result);
+    res.json(parsed.actions || []);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to get actions' });
+  }
 });
 
 app.get('/api/actions/search', async (req, res) => {
@@ -28,49 +32,41 @@ app.get('/api/actions/search', async (req, res) => {
     return res.status(400).json({ error: 'Query parameter required' });
   }
 
-  const existingActions = stateManager.searchActions(query);
-  const needed = Math.max(0, 5 - existingActions.length);
-  const newActions = needed > 0 ? actionGenerator.generateActions(query, needed) : [];
-
-  for (const action of newActions) {
-    stateManager.addAction(action);
+  try {
+    const result = await mcpClient.searchActions(query, 5);
+    const parsed = JSON.parse(result);
+    broadcastStateUpdate();
+    res.json(parsed.actions || []);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to search actions' });
   }
-
-  await stateManager.save();
-  broadcastStateUpdate();
-
-  res.json([...existingActions, ...newActions]);
 });
 
 app.post('/api/actions/execute', async (req, res) => {
   const { action_name, parameters = {} } = req.body;
 
-  const action = stateManager.getAction(action_name);
-  if (!action) {
-    return res.status(404).json({ error: 'Action not found' });
+  try {
+    const result = await mcpClient.executeAction(action_name, parameters);
+    const parsed = JSON.parse(result);
+
+    if (parsed.error) {
+      return res.status(404).json({ error: parsed.error });
+    }
+
+    broadcastStateUpdate();
+    res.json({
+      success: true,
+      output: parsed.result,
+      timestamp: Date.now(),
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to execute action' });
   }
-
-  action.usageCount++;
-  stateManager.addAction(action);
-
-  const output = actionGenerator.generateExecutionResult(action, parameters);
-  const result = {
-    success: true,
-    output,
-    timestamp: Date.now(),
-  };
-
-  stateManager.recordExecution(action_name, parameters, result);
-  await stateManager.save();
-  broadcastStateUpdate();
-
-  res.json(result);
 });
 
 app.get('/api/history', (req, res) => {
-  const actionName = req.query.action as string | undefined;
-  const history = stateManager.getExecutionHistory(actionName);
-  res.json(history);
+  // History endpoint - not available through MCP, would need separate implementation
+  res.json([]);
 });
 
 // Check if API key is configured server-side
@@ -94,7 +90,10 @@ app.post('/api/chat', async (req, res) => {
   if (!actualApiKey) {
     return res
       .status(400)
-      .json({ error: 'API key is required (provide in UI or set ANTHROPIC_API_KEY env variable)' });
+      .json({
+        error:
+          'API key is required (provide in UI or set ANTHROPIC_API_KEY env variable)',
+      });
   }
 
   // Set up SSE
@@ -103,11 +102,7 @@ app.post('/api/chat', async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
 
   try {
-    const orchestrator = new AgentOrchestrator(
-      actualApiKey,
-      stateManager,
-      actionGenerator
-    );
+    const orchestrator = new AgentOrchestrator(actualApiKey, mcpClient);
 
     await orchestrator.executeTask(message, (step) => {
       // Send step as SSE
@@ -144,7 +139,6 @@ wss.on('connection', (ws) => {
 function broadcastStateUpdate() {
   const message = JSON.stringify({
     type: 'state_update',
-    actions: stateManager.getAllActions().length,
     timestamp: Date.now(),
   });
 
@@ -157,15 +151,19 @@ function broadcastStateUpdate() {
 
 // Initialize and start
 async function start() {
-  await stateManager.load();
+  // Initialize MCP client
+  console.log('[Web] Initializing MCP client...');
+  mcpClient = new MCPClientWrapper();
+  await mcpClient.connect();
+  console.log('[Web] MCP client connected');
 
   const PORT = process.env.PORT || 3000;
   server.listen(PORT, () => {
-    console.log(`MCP Simulator Web UI running on http://localhost:${PORT}`);
+    console.log(`[Web] MCP Simulator Web UI running on http://localhost:${PORT}`);
   });
 }
 
 start().catch((error) => {
-  console.error('Failed to start web server:', error);
+  console.error('[Web] Failed to start web server:', error);
   process.exit(1);
 });
