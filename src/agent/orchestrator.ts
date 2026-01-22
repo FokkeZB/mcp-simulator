@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { MCPClientWrapper } from '../client/mcp-client.js';
+import { DEFAULT_CLAUDE_MODEL } from '../constants.js';
 
 export interface AgentMessage {
   role: 'user' | 'assistant';
@@ -24,7 +25,7 @@ export class AgentOrchestrator {
   constructor(apiKey: string, mcpClient: MCPClientWrapper, model?: string) {
     this.client = new Anthropic({ apiKey });
     this.mcpClient = mcpClient;
-    this.model = model || process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022';
+    this.model = model || process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL;
     this.maxIterations = parseInt(process.env.MAX_ITERATIONS || '30', 10);
     console.error(`[Agent] Using model: ${this.model}`);
     console.error(`[Agent] Max iterations: ${this.maxIterations}`);

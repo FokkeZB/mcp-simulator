@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { Action, State, ActionExecutionResult } from '../types.js';
 import Anthropic from '@anthropic-ai/sdk';
+import { DEFAULT_CLAUDE_MODEL } from '../constants.js';
 
 const STATE_FILE = path.join(process.cwd(), 'state.json');
 
@@ -138,7 +139,7 @@ Please respond with a JSON array containing the numbers (1-${allActions.length})
 You can format your response as a JSON array, optionally with brief explanation if needed.`;
 
     let response = await this.client!.messages.create({
-      model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
+      model: process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
       max_tokens: 300,
       messages: [{ role: 'user', content: prompt }],
       system: 'You are a helpful assistant that analyzes action lists and returns JSON arrays. Always provide valid JSON in your response.',
@@ -157,7 +158,7 @@ Which of these actions (by number) would help accomplish this task: "${query}"?
 Please respond with a JSON array of numbers, for example: [1, 3, 5] or [] if none are relevant.`;
 
       response = await this.client!.messages.create({
-        model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
+        model: process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
         max_tokens: 300,
         messages: [{ role: 'user', content: simplerPrompt }],
       });

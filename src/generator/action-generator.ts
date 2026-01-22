@@ -2,6 +2,7 @@ import { Action, ActionExecutionResult } from '../types.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { DEFAULT_CLAUDE_MODEL } from '../constants.js';
 
 export class ActionGenerator {
   private client?: Anthropic;
@@ -218,7 +219,7 @@ JOB: "${query}"
 Return ONLY a valid JSON array of action specifications, no markdown fences or explanation.`;
 
     const response = await this.client!.messages.create({
-      model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
+      model: process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
       max_tokens: 2000,
       messages: [{ role: 'user', content: prompt }],
     });
@@ -308,7 +309,7 @@ RULES:
       const zodSchema = this.jsonSchemaToZod(action.outputSchema);
 
       const response = await this.client!.beta.messages.parse({
-        model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
+        model: process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
         max_tokens: 1000,
         betas: ['structured-outputs-2025-11-13'],
         messages: [{ role: 'user', content: prompt }],
@@ -357,7 +358,7 @@ RULES:
 Return ONLY the execution result text, no explanation or markdown.`;
 
     const response = await this.client!.messages.create({
-      model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
+      model: process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
       max_tokens: 200,
       messages: [{ role: 'user', content: prompt }],
     });
