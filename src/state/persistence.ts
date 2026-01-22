@@ -9,11 +9,13 @@ interface SerializedState {
   actions: Array<[string, Action]>;
   executionHistory: State['executionHistory'];
   actionStates?: Array<[string, any]>;
+  internalTime?: number;
 }
 
 export class StateManager {
   private state: State;
   private client?: Anthropic;
+  private internalTime: number | null = null;
 
   constructor() {
     this.state = {
@@ -35,6 +37,7 @@ export class StateManager {
       this.state.actions = new Map(parsed.actions);
       this.state.executionHistory = parsed.executionHistory;
       this.state.actionStates = new Map(parsed.actionStates || []);
+      this.internalTime = parsed.internalTime ?? null;
     } catch (error) {
       // State file doesn't exist yet, start fresh
     }
@@ -45,8 +48,29 @@ export class StateManager {
       actions: Array.from(this.state.actions.entries()),
       executionHistory: this.state.executionHistory,
       actionStates: Array.from(this.state.actionStates.entries()),
+      internalTime: this.internalTime ?? undefined,
     };
     await fs.writeFile(STATE_FILE, JSON.stringify(serialized, null, 2));
+  }
+
+  getCurrentTime(): number {
+    return this.internalTime ?? Date.now();
+  }
+
+  isUsingInternalTime(): boolean {
+    return this.internalTime !== null;
+  }
+
+  setInternalTime(time: number | null): void {
+    this.internalTime = time;
+  }
+
+  advanceTime(milliseconds: number): number {
+    if (this.internalTime === null) {
+      this.internalTime = Date.now();
+    }
+    this.internalTime += milliseconds;
+    return this.internalTime;
   }
 
   getActionState(stateKey: string): any {
@@ -88,7 +112,7 @@ export class StateManager {
 
     // Build a list of actions for the LLM to review
     const actionsList = allActions.map((action, idx) =>
-      `${idx + 1}. ${action.name} - ${action.description} (category: ${action.category}, used ${action.usageCount} times)`
+      `${idx + 1}. ${action.name} - ${action.description} (used ${action.usageCount} times)`
     ).join('\n');
 
     const prompt = `You are helping search for relevant actions to accomplish a user's job.
@@ -139,7 +163,7 @@ Return ONLY the JSON array, no explanation.`;
       .filter(k => k.length > 2 && !stopWords.includes(k));
 
     return Array.from(this.state.actions.values()).filter((action) => {
-      const searchText = `${action.name} ${action.description} ${action.category || ''}`.toLowerCase();
+      const searchText = `${action.name} ${action.description}`.toLowerCase();
 
       // Match if ANY keyword is found in the action
       return keywords.some(keyword => searchText.includes(keyword));
@@ -159,7 +183,7 @@ Return ONLY the JSON array, no explanation.`;
       actionName,
       input,
       result,
-      timestamp: Date.now(),
+      timestamp: this.getCurrentTime(),
     });
   }
 
@@ -180,6 +204,7 @@ Return ONLY the JSON array, no explanation.`;
     this.state.actions.clear();
     this.state.executionHistory = [];
     this.state.actionStates.clear();
+    this.internalTime = null;
     await this.save();
   }
 

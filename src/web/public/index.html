@@ -273,6 +273,19 @@
             flex-direction: column;
         }
 
+        .chat-header {
+            padding: 12px 20px;
+            border-bottom: 1px solid #30363d;
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+        }
+
+        .chat-header:empty,
+        .chat-header:has(#exportBtn[style*="display: none"]) {
+            display: none;
+        }
+
         .chat-messages {
             flex: 1;
             overflow-y: auto;
@@ -323,37 +336,33 @@
             display: block;
         }
 
-        .chat-step.tool_result {
-            border-left-color: #8b949e;
-            background: rgba(139, 148, 158, 0.05);
-        }
-
-        .tool-result-toggle {
-            cursor: pointer;
-            user-select: none;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .tool-result-toggle::before {
-            content: '▶';
+        .tool-input-label {
             font-size: 10px;
-            transition: transform 0.2s;
+            text-transform: uppercase;
+            color: #6e7681;
+            font-weight: 600;
+            margin-bottom: 6px;
+            letter-spacing: 0.5px;
         }
 
-        .tool-result-toggle.expanded::before {
-            transform: rotate(90deg);
+        .tool-result-section {
+            margin-top: 12px;
         }
 
-        .tool-result-content {
-            display: none;
-            margin-top: 8px;
+        .tool-result-divider {
+            border-top: 1px solid #30363d;
+            margin: 12px 0;
         }
 
-        .tool-result-content.visible {
-            display: block;
+        .tool-result-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            color: #6e7681;
+            font-weight: 600;
+            margin-bottom: 6px;
+            letter-spacing: 0.5px;
         }
+
 
         .chat-step.response {
             border-left-color: #238636;
@@ -367,9 +376,9 @@
 
         .step-header {
             display: flex;
-            justify-content: space-between;
+            justify-content: flex-start;
             align-items: center;
-            margin-bottom: 8px;
+            gap: 12px;
         }
 
         .step-type {
@@ -404,6 +413,10 @@
 
         .step-content.markdown p:last-child {
             margin-bottom: 0;
+        }
+
+        .step-content.markdown table th {
+            text-align: left;
         }
 
         .step-content.markdown h1,
@@ -491,6 +504,17 @@
             padding: 8px;
             background: #0d1117;
             border-radius: 4px;
+            white-space: pre-wrap;
+        }
+
+        .step-tool-result {
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 12px;
+            color: #8b949e;
+            padding: 8px;
+            background: #0d1117;
+            border-radius: 4px;
+            white-space: pre-wrap;
         }
 
         .chat-input-area {
@@ -565,6 +589,44 @@
             gap: 8px;
         }
 
+        .model-select-wrapper {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .model-select-wrapper select {
+            flex: 1;
+        }
+
+        .copy-model-btn {
+            padding: 8px 12px;
+            background: #21262d;
+            border: 1px solid #30363d;
+            color: #8b949e;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+
+        .copy-model-btn:hover {
+            background: #30363d;
+            border-color: #8b949e;
+        }
+
+        .copy-model-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .copy-model-btn.copied {
+            background: #238636;
+            border-color: #238636;
+            color: #fff;
+        }
+
         .chat-input-box {
             display: flex;
             gap: 10px;
@@ -589,7 +651,12 @@
     <div class="container">
         <header>
             <h1>MCP Simulator <span class="status" id="status">Connected</span></h1>
-            <p class="subtitle">Universal gateway to everything. Search, execute, or chat with an AI agent.</p>
+            <p class="subtitle">MCP server that pretends to be connected to anything.</p>
+            <div style="display: flex; align-items: center; gap: 20px; margin-top: 10px;">
+                <div style="font-size: 14px; color: #8b949e;">
+                    World Time: <span id="systemTime" style="color: #e6edf3; font-family: 'Monaco', monospace;">Loading...</span>
+                </div>
+            </div>
         </header>
 
         <div class="tabs">
@@ -616,6 +683,9 @@
 
         <div id="chatTab" class="tab-content active">
             <div class="chat-container">
+                <div class="chat-header">
+                    <button onclick="exportChat()" id="exportBtn" style="background: #6e7681; display: none;">Export JSON</button>
+                </div>
                 <div class="chat-messages" id="chatMessages">
                     <div class="empty-state">
                         <h2>Agent Chat</h2>
@@ -641,9 +711,14 @@
                             Claude Model
                             <span id="modelDiscoveryStatus" style="font-size: 11px; color: #6e7681;"></span>
                         </div>
-                        <select id="modelSelect" disabled>
-                            <option value="">Discovering available models...</option>
-                        </select>
+                        <div class="model-select-wrapper">
+                            <select id="modelSelect" disabled>
+                                <option value="">Discovering available models...</option>
+                            </select>
+                            <button class="copy-model-btn" id="copyModelBtn" onclick="copyModelId()" disabled title="Copy model ID for .env">
+                                Copy ID
+                            </button>
+                        </div>
                     </div>
                     <div class="chat-input-box">
                         <textarea
@@ -663,6 +738,15 @@
                     <h2 style="margin: 0;">All Actions in State</h2>
                     <button onclick="clearAllState()" style="background: #da3633;">Clear All State</button>
                 </div>
+                <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 15px; padding: 10px; background: #161b22; border-radius: 6px;">
+                    <div style="font-size: 13px; color: #8b949e; font-weight: 600;">
+                        Time Controls:
+                    </div>
+                    <button onclick="advanceTime(1, 0, 0)" style="background: #1f6feb; padding: 8px 12px;">+1 Hour</button>
+                    <button onclick="advanceTime(0, 1, 0)" style="background: #1f6feb; padding: 8px 12px;">+1 Day</button>
+                    <button onclick="advanceTime(0, 0, 1)" style="background: #1f6feb; padding: 8px 12px;">+1 Month</button>
+                    <button onclick="resetSystemTime()" style="background: #f0883e; padding: 8px 12px;">Reset Time</button>
+                </div>
                 <div id="stateContainer">Loading...</div>
             </div>
         </div>
@@ -675,6 +759,7 @@
         let abortController = null;
         let serverHasApiKey = false;
         let availableModels = [];
+        let chatHistory = []; // Track all chat steps for export
 
         // Discover available models
         async function discoverModels() {
@@ -721,7 +806,7 @@
                         for (const model of models) {
                             const option = document.createElement('option');
                             option.value = model.id;
-                            option.textContent = model.name;
+                            option.textContent = `${model.name} (${model.id})`;
                             optgroup.appendChild(option);
                         }
                         modelSelect.appendChild(optgroup);
@@ -742,12 +827,42 @@
                 }
 
                 modelSelect.disabled = false;
+                document.getElementById('copyModelBtn').disabled = false;
                 statusEl.textContent = `${availableModels.length} available`;
             } catch (error) {
                 console.error('Failed to discover models:', error);
                 statusEl.textContent = 'Discovery failed';
                 modelSelect.innerHTML = '<option value="">Failed to discover models</option>';
             }
+        }
+
+        // Copy model ID to clipboard
+        function copyModelId() {
+            const modelSelect = document.getElementById('modelSelect');
+            const copyBtn = document.getElementById('copyModelBtn');
+            const modelId = modelSelect.value;
+
+            if (!modelId) {
+                return;
+            }
+
+            navigator.clipboard.writeText(modelId).then(() => {
+                // Show success feedback
+                const originalText = copyBtn.textContent;
+                copyBtn.textContent = 'Copied!';
+                copyBtn.classList.add('copied');
+
+                setTimeout(() => {
+                    copyBtn.textContent = originalText;
+                    copyBtn.classList.remove('copied');
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy model ID:', err);
+                copyBtn.textContent = 'Failed';
+                setTimeout(() => {
+                    copyBtn.textContent = 'Copy ID';
+                }, 2000);
+            });
         }
 
         // Handle model selection
@@ -857,6 +972,72 @@
         window.addEventListener('hashchange', handleHashChange);
         window.addEventListener('load', handleHashChange);
 
+        // Update world time display
+        async function updateSystemTime() {
+            try {
+                const response = await fetch('/api/time');
+                const data = await response.json();
+
+                const timeEl = document.getElementById('systemTime');
+
+                if (timeEl) {
+                    timeEl.textContent = data.human_readable;
+                }
+            } catch (error) {
+                console.error('Failed to update world time:', error);
+            }
+        }
+
+        // Advance system time
+        async function advanceTime(hours, days, months) {
+            try {
+                const response = await fetch('/api/time/set', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ hours, days, months })
+                });
+
+                const data = await response.json();
+                showResult(`Time advanced to ${data.new_time}`, false);
+                await updateSystemTime();
+
+                // Reload state if on state tab
+                if (window.location.hash === '#state') {
+                    loadAllActions();
+                }
+            } catch (error) {
+                showResult('Error advancing time: ' + error.message, true);
+            }
+        }
+
+        // Reset world time
+        async function resetSystemTime() {
+            if (!confirm('Reset time to current moment?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/time/reset', {
+                    method: 'POST'
+                });
+
+                const data = await response.json();
+                showResult(data.message, false);
+                await updateSystemTime();
+
+                // Reload state if on state tab
+                if (window.location.hash === '#state') {
+                    loadAllActions();
+                }
+            } catch (error) {
+                showResult('Error resetting time: ' + error.message, true);
+            }
+        }
+
+        // Update time display every 5 seconds
+        setInterval(updateSystemTime, 5000);
+        updateSystemTime(); // Initial call
+
         function connectWebSocket() {
             ws = new WebSocket(`ws://${location.host}`);
 
@@ -925,12 +1106,10 @@
                         <div class="action-card">
                             <div class="action-header">
                                 <div class="action-name">${action.name}</div>
-                                <div class="action-category">${action.category || 'general'}</div>
                             </div>
                             <div class="action-description">${action.description}</div>
                             <div class="action-meta">
                                 <span>Used: ${action.usageCount}x</span>
-                                <span>${action.isDynamic ? '🔄 Dynamic' : '📌 Static'}</span>
                             </div>
                             <button class="execute-btn" onclick="executeAction('${action.name}')">
                                 Execute
@@ -990,12 +1169,17 @@
 
             const chatBtn = document.getElementById('chatBtn');
             const stopBtn = document.getElementById('stopBtn');
+            const exportBtn = document.getElementById('exportBtn');
             const chatInput = document.getElementById('chatInput');
 
             chatBtn.disabled = true;
             chatInput.disabled = true;
             chatBtn.style.display = 'none';
             stopBtn.style.display = 'block';
+            // Keep export button visible during execution
+
+            // Reset chat history for new conversation
+            chatHistory = [];
 
             // Create new abort controller
             abortController = new AbortController();
@@ -1013,6 +1197,9 @@
                 content: message,
                 timestamp: Date.now()
             });
+
+            // Show export button now that we have chat history
+            exportBtn.style.display = 'inline-block';
 
             // Clear input
             chatInput.value = '';
@@ -1068,6 +1255,7 @@
                 chatInput.disabled = false;
                 chatBtn.style.display = 'block';
                 stopBtn.style.display = 'none';
+                // Export button remains visible (already shown after first message)
                 abortController = null;
             }
         }
@@ -1078,12 +1266,93 @@
             }
         }
 
+        function exportChat() {
+            if (chatHistory.length === 0) {
+                alert('No chat history to export');
+                return;
+            }
+
+            const exportData = {
+                exported_at: new Date().toISOString(),
+                model: selectedModel || 'unknown',
+                steps: chatHistory
+            };
+
+            const dataStr = JSON.stringify(exportData, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `mcp-chat-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
         function addChatStep(step) {
+            // Add to history for export
+            chatHistory.push(step);
+
             const messagesContainer = document.getElementById('chatMessages');
-            const stepEl = document.createElement('div');
-            stepEl.className = `chat-step ${step.type}`;
 
             const time = new Date(step.timestamp).toLocaleTimeString();
+
+            // If this is a tool_result, try to append it to the matching tool_use block
+            if (step.type === 'tool_result') {
+                // Find all tool_use blocks
+                const toolUseBlocks = Array.from(messagesContainer.querySelectorAll('.chat-step.tool_use'));
+
+                // Find the most recent tool_use with matching toolName that doesn't have a result yet
+                const matchingToolUse = toolUseBlocks.reverse().find(block => {
+                    // Check if this tool_use already has a result
+                    const existingResult = block.querySelector('.tool-result-section');
+                    if (existingResult) {
+                        return false; // Skip blocks that already have results
+                    }
+
+                    // Extract toolName from the tool_use block's HTML
+                    // The toolName is in: <span class="step-type">Tool: <span style="...Monaco...">${toolName}</span>
+                    const stepTypeSpan = block.querySelector('.step-type');
+                    if (!stepTypeSpan) {
+                        return false;
+                    }
+
+                    // Get the Monaco-styled span which contains the tool name
+                    const toolNameSpan = stepTypeSpan.querySelector('span[style*="Monaco"]');
+                    const blockToolName = toolNameSpan?.textContent?.trim();
+
+                    // Match against the tool result's toolName
+                    return blockToolName === step.toolName;
+                });
+
+                if (matchingToolUse) {
+                    // Update the status indicator to show result received
+                    const statusIndicator = matchingToolUse.querySelector('.tool-status');
+                    if (statusIndicator) {
+                        statusIndicator.textContent = '✓';
+                        statusIndicator.style.color = '#238636';
+                    }
+
+                    // Append result to the tool_use block
+                    const contentDiv = matchingToolUse.querySelector('.tool-use-content');
+                    const resultSection = document.createElement('div');
+                    resultSection.className = 'tool-result-section';
+                    resultSection.innerHTML = `
+                        <div class="tool-result-divider"></div>
+                        <div class="tool-result-label">Result:</div>
+                        <div class="step-tool-result">${escapeHtml(step.content)}</div>
+                    `;
+                    contentDiv.appendChild(resultSection);
+                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                    return;
+                }
+            }
+
+            // For tool_use and other types, create new blocks
+            const stepEl = document.createElement('div');
+            stepEl.className = `chat-step ${step.type}`;
 
             let content = '';
             if (step.type === 'user') {
@@ -1097,21 +1366,12 @@
             } else if (step.type === 'tool_use') {
                 content = `
                     <div class="step-header tool-use-toggle" onclick="toggleToolUse(this)">
-                        <span class="step-type">Tool Use: <span style="font-family: 'Monaco', 'Courier New', monospace; color: #f0883e;">${step.toolName}</span></span>
+                        <span class="step-type">Tool: <span style="font-family: 'Monaco', 'Courier New', monospace; color: #f0883e;">${step.toolName}</span> <span class="tool-status" style="font-size: 10px; color: #8b949e;">⏳</span></span>
                         <span class="step-time">${time}</span>
                     </div>
                     <div class="tool-use-content">
+                        <div class="tool-input-label">Input:</div>
                         ${step.toolInput ? `<div class="step-tool-input">${escapeHtml(JSON.stringify(step.toolInput, null, 2))}</div>` : '<div style="color: #8b949e; font-style: italic;">No arguments</div>'}
-                    </div>
-                `;
-            } else if (step.type === 'tool_result') {
-                content = `
-                    <div class="step-header tool-result-toggle" onclick="toggleToolResult(this)">
-                        <span class="step-type">${step.type.replace('_', ' ')}</span>
-                        <span class="step-time">${time}</span>
-                    </div>
-                    <div class="tool-result-content">
-                        <div class="step-content">${escapeHtml(step.content)}</div>
                     </div>
                 `;
             } else {
@@ -1132,12 +1392,6 @@
         }
 
         function toggleToolUse(headerEl) {
-            headerEl.classList.toggle('expanded');
-            const contentEl = headerEl.nextElementSibling;
-            contentEl.classList.toggle('visible');
-        }
-
-        function toggleToolResult(headerEl) {
             headerEl.classList.toggle('expanded');
             const contentEl = headerEl.nextElementSibling;
             contentEl.classList.toggle('visible');
@@ -1198,12 +1452,10 @@
                             <div class="action-card">
                                 <div class="action-header">
                                     <div class="action-name">${action.name}</div>
-                                    <div class="action-category">${action.category || 'general'}</div>
                                 </div>
                                 <div class="action-description">${action.description}</div>
                                 <div class="action-meta">
                                     <span>Used: ${action.usageCount}x</span>
-                                    <span>${action.isDynamic ? '🔄 Dynamic' : '📌 Static'}</span>
                                 </div>
                                 ${hasState ? `
                                     <div style="margin-top: 12px; padding: 8px; background: #0d1117; border-radius: 4px; border: 1px solid #30363d;">

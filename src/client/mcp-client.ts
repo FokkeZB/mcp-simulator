@@ -64,6 +64,36 @@ export class MCPClientWrapper {
       .join('\n');
   }
 
+  async getSystemTime(): Promise<string> {
+    const result = await this.client.callTool({
+      name: 'get_system_time',
+      arguments: {},
+    });
+
+    const content = result.content as Array<{ type: string; text?: string }>;
+    return content
+      .filter((c) => c.type === 'text')
+      .map((c) => c.text || '')
+      .join('\n');
+  }
+
+  async advanceSystemTime(
+    hours: number = 0,
+    days: number = 0,
+    months: number = 0
+  ): Promise<string> {
+    const result = await this.client.callTool({
+      name: 'advance_system_time',
+      arguments: { hours, days, months },
+    });
+
+    const content = result.content as Array<{ type: string; text?: string }>;
+    return content
+      .filter((c) => c.type === 'text')
+      .map((c) => c.text || '')
+      .join('\n');
+  }
+
   async listTools() {
     return await this.client.listTools();
   }
