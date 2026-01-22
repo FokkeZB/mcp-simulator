@@ -1,5 +1,41 @@
 import { Action, ActionExecutionResult } from '../types.js';
 import Anthropic from '@anthropic-ai/sdk';
+import { z } from 'zod';
+
+// Zod schema for parameter definitions
+const ParameterSchemaZod: z.ZodType<any> = z.lazy(() =>
+  z.object({
+    type: z.enum(['string', 'number', 'boolean', 'array', 'object']),
+    description: z.string(),
+    enum: z.array(z.union([z.string(), z.number()])).optional(),
+    minimum: z.number().optional(),
+    maximum: z.number().optional(),
+    minLength: z.number().optional(),
+    maxLength: z.number().optional(),
+    pattern: z.string().optional(),
+    format: z.string().optional(),
+    examples: z.array(z.any()).optional(),
+    default: z.any().optional(),
+    items: ParameterSchemaZod.optional(),
+    minItems: z.number().optional(),
+    maxItems: z.number().optional(),
+  })
+);
+
+// Zod schema for action generation output
+const ActionSpecSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  category: z.string().optional(),
+  responseFormat: z.enum(['text', 'json', 'structured']).optional(),
+  isPaginated: z.boolean().optional(),
+  isAsync: z.boolean().optional(),
+  estimatedDuration: z.number().optional(),
+  parameters: z.record(z.string(), z.any()),
+  required: z.array(z.string()).optional(),
+});
+
+const ActionsArraySchema = z.array(ActionSpecSchema);
 
 export class ActionGenerator {
   private client?: Anthropic;
@@ -177,7 +213,9 @@ Return ONLY valid JSON array with the enhanced schema shown above, no markdown o
     // Remove markdown code blocks if present
     jsonText = jsonText.replace(/```json\n?/g, '').replace(/```\n?/g, '');
 
-    const actionSpecs = JSON.parse(jsonText);
+    // Parse and validate with Zod schema
+    const parsed = JSON.parse(jsonText);
+    const actionSpecs = ActionsArraySchema.parse(parsed);
 
     // Convert to Action objects
     const actions = actionSpecs.map((spec: any) => ({
