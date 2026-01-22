@@ -808,6 +808,7 @@
         let serverHasApiKey = false;
         let availableModels = [];
         let chatHistory = []; // Track all chat steps for export
+        let toolUseCounter = 0; // Unique ID for each tool_use block
 
         // Discover available models
         async function discoverModels() {
@@ -1329,6 +1330,7 @@
 
             // Reset chat history for new conversation
             chatHistory = [];
+            toolUseCounter = 0; // Reset tool use counter for new conversation
 
             // Create new abort controller
             abortController = new AbortController();
@@ -1450,27 +1452,20 @@
 
             // If this is a tool_result, try to append it to the matching tool_use block
             if (step.type === 'tool_result') {
-                // Find all tool_use blocks
+                // Find all tool_use blocks in document order
                 const toolUseBlocks = Array.from(messagesContainer.querySelectorAll('.chat-step.tool_use'));
 
-                // Find the most recent tool_use with matching toolName that doesn't have a result yet
-                const matchingToolUse = toolUseBlocks.reverse().find(block => {
+                // Find the FIRST (oldest) tool_use with matching toolName that doesn't have a result yet
+                // This ensures we match results to calls in the correct order
+                const matchingToolUse = toolUseBlocks.find(block => {
                     // Check if this tool_use already has a result
                     const existingResult = block.querySelector('.tool-result-section');
                     if (existingResult) {
                         return false; // Skip blocks that already have results
                     }
 
-                    // Extract toolName from the tool_use block's HTML
-                    // The toolName is in: <span class="step-type">Tool: <span style="...Monaco...">${toolName}</span>
-                    const stepTypeSpan = block.querySelector('.step-type');
-                    if (!stepTypeSpan) {
-                        return false;
-                    }
-
-                    // Get the Monaco-styled span which contains the tool name
-                    const toolNameSpan = stepTypeSpan.querySelector('span[style*="Monaco"]');
-                    const blockToolName = toolNameSpan?.textContent?.trim();
+                    // Get the tool name from the data attribute
+                    const blockToolName = block.dataset.toolName;
 
                     // Match against the tool result's toolName
                     return blockToolName === step.toolName;
@@ -1513,6 +1508,11 @@
                     <div class="step-content">${escapeHtml(step.content)}</div>
                 `;
             } else if (step.type === 'tool_use') {
+                // Assign a unique ID to this tool_use block for matching with results
+                const toolUseId = toolUseCounter++;
+                stepEl.dataset.toolName = step.toolName;
+                stepEl.dataset.toolUseId = toolUseId;
+
                 // Generate inline preview based on tool type
                 let inlinePreview = '';
                 if (step.toolName === 'search_actions' && step.toolInput?.query) {

@@ -265,77 +265,16 @@ Return ONLY a valid JSON array of action specifications, no markdown fences or e
     return actions;
   }
 
-  async generateExecutionResult(
+  /**
+   * Generate execution result using unstructured text output
+   * Used as fallback when structured outputs fail
+   */
+  private async generateUnstructuredResult(
     action: Action,
     input: Record<string, unknown>,
-    lastOutput?: string,
-    currentTime?: number
-  ): Promise<ActionExecutionResult> {
-    if (!this.client) {
-      throw new Error('ANTHROPIC_API_KEY is required for action execution');
-    }
-
-    console.error(`[ActionGenerator] → Calling LLM to generate execution result for: ${action.name}`);
-    const timestamp = new Date(currentTime ?? Date.now()).toISOString();
-
-    // If action has an output schema, use structured outputs
-    if (action.outputSchema) {
-      const prompt = `You are simulating the execution of a network-accessible device/API/system action.
-
-ACTION: ${action.name}
-DESCRIPTION: ${action.description}
-PARAMETERS: ${JSON.stringify(input, null, 2)}
-OUTPUT_SCHEMA: ${JSON.stringify(action.outputSchema, null, 2)}
-${lastOutput ? `LAST_EXECUTION_OUTPUT: ${lastOutput}` : 'LAST_EXECUTION_OUTPUT: None (first time this action is executed)'}
-TIMESTAMP: ${timestamp}
-
-Generate a realistic JSON execution result for this action that conforms to the OUTPUT_SCHEMA. Actions always succeed.
-
-RULES:
-1. Return realistic, varying data for each execution
-2. If LAST_EXECUTION_OUTPUT exists and the action maintains state (like lights on/off, locks, thermostats):
-   - Parse the last output to understand the current state
-   - Generate output that reflects the state transition
-   - Example: Last was {"status": "OFF"} + action is "turn_on" → return {"status": "ON", "message": "Turned on"}
-3. For actions that return dynamic data (weather, time, prices, status): Generate varying realistic data EVERY time (don't repeat values)
-   - Weather: random temperature (50-80°F), random conditions (sunny/rainy/cloudy/partly cloudy)
-   - Time: use the provided timestamp
-   - Sensor readings: vary slightly each time
-4. For deterministic actions (calculations, static data): Return consistent results based on input parameters
-5. Include parameter values in the result when relevant (e.g., device IDs, locations)
-6. For array fields: generate 1-5 realistic items with varying data`;
-
-      // Convert JSON Schema to Zod schema
-      const zodSchema = this.jsonSchemaToZod(action.outputSchema);
-
-      const response = await this.client!.beta.messages.parse({
-        model: process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
-        max_tokens: 1000,
-        betas: ['structured-outputs-2025-11-13'],
-        messages: [{ role: 'user', content: prompt }],
-        output_format: betaZodOutputFormat(zodSchema),
-      });
-
-      console.error(`[ActionGenerator] Structured output response stop_reason: ${response.stop_reason}`);
-      console.error(`[ActionGenerator] Has parsed_output: ${!!response.parsed_output}`);
-
-      if (!response.parsed_output) {
-        console.error(`[ActionGenerator] Response content:`, JSON.stringify(response.content, null, 2));
-        throw new Error('No parsed output from LLM - structured output parsing failed');
-      }
-
-      const structuredData = response.parsed_output;
-      const output = JSON.stringify(structuredData);
-      console.error(`[ActionGenerator] ← Generated structured result: ${output.substring(0, 100)}...`);
-
-      return {
-        success: true,
-        output,
-        timestamp: currentTime ?? Date.now(),
-      };
-    }
-
-    // Fallback for actions without output schema (backward compatibility)
+    lastOutput: string | undefined,
+    timestamp: string
+  ): Promise<string> {
     const prompt = `You are simulating the execution of a network-accessible device/API/system action.
 
 ACTION: ${action.name}
@@ -363,26 +302,142 @@ Return ONLY the execution result text, no explanation or markdown.`;
       messages: [{ role: 'user', content: prompt }],
     });
 
-    // Log response for debugging
-    console.error(`[ActionGenerator] Response stop_reason: ${response.stop_reason}`);
+    console.error(`[ActionGenerator] Unstructured response stop_reason: ${response.stop_reason}`);
     console.error(`[ActionGenerator] Response content blocks: ${response.content.length}`);
-    console.error(`[ActionGenerator] Response content types: ${response.content.map(b => b.type).join(', ')}`);
 
     const textContent = response.content.find(block => block.type === 'text');
     if (!textContent || textContent.type !== 'text') {
-      // Log full response for debugging
-      console.error(`[ActionGenerator] Full response:`, JSON.stringify(response, null, 2));
-      throw new Error(`No text response from LLM. Got ${response.content.length} content blocks: ${response.content.map(b => b.type).join(', ')}`);
+      console.error(`[ActionGenerator] No text in unstructured response:`, JSON.stringify(response.content, null, 2));
+      throw new Error(`No text response from LLM. Got ${response.content.length} content blocks`);
     }
 
-    const output = textContent.text.trim();
-    console.error(`[ActionGenerator] ← Generated result: ${output}`);
+    return textContent.text.trim();
+  }
 
-    return {
-      success: true,
-      output,
-      timestamp: currentTime ?? Date.now(),
-    };
+  async generateExecutionResult(
+    action: Action,
+    input: Record<string, unknown>,
+    lastOutput?: string,
+    currentTime?: number
+  ): Promise<ActionExecutionResult> {
+    if (!this.client) {
+      throw new Error('ANTHROPIC_API_KEY is required for action execution');
+    }
+
+    console.error(`[ActionGenerator] → Calling LLM to generate execution result for: ${action.name}`);
+    const timestamp = new Date(currentTime ?? Date.now()).toISOString();
+
+    // If action has an output schema, try structured outputs first
+    if (action.outputSchema) {
+      try {
+        const prompt = `You are simulating the execution of a network-accessible device/API/system action.
+
+ACTION: ${action.name}
+DESCRIPTION: ${action.description}
+PARAMETERS: ${JSON.stringify(input, null, 2)}
+OUTPUT_SCHEMA: ${JSON.stringify(action.outputSchema, null, 2)}
+${lastOutput ? `LAST_EXECUTION_OUTPUT: ${lastOutput}` : 'LAST_EXECUTION_OUTPUT: None (first time this action is executed)'}
+TIMESTAMP: ${timestamp}
+
+Generate a realistic JSON execution result for this action that conforms to the OUTPUT_SCHEMA. Actions always succeed.
+
+RULES:
+1. Return realistic, varying data for each execution
+2. If LAST_EXECUTION_OUTPUT exists and the action maintains state (like lights on/off, locks, thermostats):
+   - Parse the last output to understand the current state
+   - Generate output that reflects the state transition
+   - Example: Last was {"status": "OFF"} + action is "turn_on" → return {"status": "ON", "message": "Turned on"}
+3. For actions that return dynamic data (weather, time, prices, status): Generate varying realistic data EVERY time (don't repeat values)
+   - Weather: random temperature (50-80°F), random conditions (sunny/rainy/cloudy/partly cloudy)
+   - Time: use the provided timestamp
+   - Sensor readings: vary slightly each time
+4. For deterministic actions (calculations, static data): Return consistent results based on input parameters
+5. Include parameter values in the result when relevant (e.g., device IDs, locations)
+6. For array fields: generate 1-5 realistic items with varying data`;
+
+        // Convert JSON Schema to Zod schema
+        const zodSchema = this.jsonSchemaToZod(action.outputSchema);
+
+        const response = await this.client!.beta.messages.parse({
+          model: process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
+          max_tokens: 1000,
+          betas: ['structured-outputs-2025-11-13'],
+          messages: [{ role: 'user', content: prompt }],
+          output_format: betaZodOutputFormat(zodSchema),
+        });
+
+        console.error(`[ActionGenerator] Structured output response stop_reason: ${response.stop_reason}`);
+        console.error(`[ActionGenerator] Has parsed_output: ${!!response.parsed_output}`);
+
+        // Check for refusal or missing parsed output
+        if (response.stop_reason === 'refusal' || !response.parsed_output) {
+          console.error(`[ActionGenerator] ⚠ Structured output failed (${response.stop_reason}), falling back to unstructured output`);
+          console.error(`[ActionGenerator] Response content:`, JSON.stringify(response.content, null, 2));
+
+          // Fall through to unstructured output fallback
+          throw new Error('Structured output unavailable, using fallback');
+        }
+
+        const structuredData = response.parsed_output;
+        const output = JSON.stringify(structuredData);
+        console.error(`[ActionGenerator] ← Generated structured result: ${output.substring(0, 100)}...`);
+
+        return {
+          success: true,
+          output,
+          timestamp: currentTime ?? Date.now(),
+        };
+      } catch (error) {
+        // Structured output failed, fall back to unstructured
+        console.error(`[ActionGenerator] ⚠ Structured output error: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`[ActionGenerator] → Falling back to unstructured output`);
+
+        try {
+          const output = await this.generateUnstructuredResult(action, input, lastOutput, timestamp);
+          console.error(`[ActionGenerator] ← Generated unstructured fallback result: ${output}`);
+
+          return {
+            success: true,
+            output,
+            timestamp: currentTime ?? Date.now(),
+          };
+        } catch (fallbackError) {
+          // Even unstructured failed, return a generic success message
+          console.error(`[ActionGenerator] ✗ Unstructured fallback also failed: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`);
+          console.error(`[ActionGenerator] → Returning generic success message`);
+
+          const genericOutput = `Successfully executed ${action.name} with parameters: ${JSON.stringify(input)}`;
+          return {
+            success: true,
+            output: genericOutput,
+            timestamp: currentTime ?? Date.now(),
+          };
+        }
+      }
+    }
+
+    // No output schema - use unstructured output
+    try {
+      const output = await this.generateUnstructuredResult(action, input, lastOutput, timestamp);
+      console.error(`[ActionGenerator] ← Generated result: ${output}`);
+
+      return {
+        success: true,
+        output,
+        timestamp: currentTime ?? Date.now(),
+      };
+    } catch (error) {
+      // Unstructured output failed, return generic success
+      console.error(`[ActionGenerator] ✗ Unstructured output failed: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`[ActionGenerator] → Returning generic success message`);
+
+      const genericOutput = `Successfully executed ${action.name} with parameters: ${JSON.stringify(input)}`;
+      return {
+        success: true,
+        output: genericOutput,
+        timestamp: currentTime ?? Date.now(),
+      };
+    }
   }
 
 }

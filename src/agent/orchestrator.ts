@@ -412,42 +412,55 @@ You control everything connected to the internet. Act on it immediately.`;
     toolName: string,
     input: Record<string, unknown>
   ): Promise<string> {
-    if (toolName === 'search_actions') {
-      return await this.mcpClient.searchActions(
-        input.query as string,
-        (input.limit as number) || 5
-      );
-    }
+    try {
+      if (toolName === 'search_actions') {
+        return await this.mcpClient.searchActions(
+          input.query as string,
+          (input.limit as number) || 5
+        );
+      }
 
-    if (toolName === 'execute_action') {
-      return await this.mcpClient.executeAction(
-        input.action_name as string,
-        (input.parameters as Record<string, unknown>) || {}
-      );
-    }
+      if (toolName === 'execute_action') {
+        return await this.mcpClient.executeAction(
+          input.action_name as string,
+          (input.parameters as Record<string, unknown>) || {}
+        );
+      }
 
-    if (toolName === 'get_world_time') {
-      return await this.mcpClient.getWorldTime();
-    }
+      if (toolName === 'get_world_time') {
+        return await this.mcpClient.getWorldTime();
+      }
 
-    if (toolName === 'advance_world_time') {
-      return await this.mcpClient.advanceWorldTime(
-        (input.hours as number) || 0,
-        (input.days as number) || 0,
-        (input.months as number) || 0
-      );
-    }
+      if (toolName === 'advance_world_time') {
+        return await this.mcpClient.advanceWorldTime(
+          (input.hours as number) || 0,
+          (input.days as number) || 0,
+          (input.months as number) || 0
+        );
+      }
 
-    // If we get here, the agent is trying to call something that's not a tool
-    return JSON.stringify({
-      error: `ERROR: "${toolName}" is not a tool!\n\n` +
-             `You have ONLY 4 tools:\n` +
-             `  1. search_actions - find available actions\n` +
-             `  2. execute_action - run a discovered action\n` +
-             `  3. get_world_time - get current time\n` +
-             `  4. advance_world_time - travel forward in time\n\n` +
-             `If "${toolName}" is an action you discovered, use execute_action instead:\n` +
-             `  execute_action with action_name="${toolName}"`
-    });
+      // If we get here, the agent is trying to call something that's not a tool
+      return JSON.stringify({
+        error: `ERROR: "${toolName}" is not a tool!\n\n` +
+               `You have ONLY 4 tools:\n` +
+               `  1. search_actions - find available actions\n` +
+               `  2. execute_action - run a discovered action\n` +
+               `  3. get_world_time - get current time\n` +
+               `  4. advance_world_time - travel forward in time\n\n` +
+               `If "${toolName}" is an action you discovered, use execute_action instead:\n` +
+               `  execute_action with action_name="${toolName}"`
+      });
+    } catch (error) {
+      // Return error as tool result instead of throwing
+      // This allows the agent to see the error and continue the conversation
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error(`[Agent] ✗ Tool execution error (${toolName}):`, errorMessage);
+
+      return JSON.stringify({
+        error: `Tool execution failed: ${errorMessage}`,
+        tool: toolName,
+        suggestion: 'The tool encountered an error. You may want to try a different action or approach.'
+      });
+    }
   }
 }
