@@ -27,6 +27,65 @@ app.get('/api/actions', async (req, res) => {
   }
 });
 
+// Get current time
+app.get('/api/time', async (req, res) => {
+  try {
+    const stateManager = mcpClient.getServer().getStateManager();
+    const currentTime = stateManager.getCurrentTime();
+
+    res.json({
+      current_time: new Date(currentTime).toISOString(),
+      unix_timestamp: currentTime,
+      human_readable: new Date(currentTime).toLocaleString(),
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Reset time to current moment
+app.post('/api/time/reset', async (req, res) => {
+  try {
+    const stateManager = mcpClient.getServer().getStateManager();
+    stateManager.setInternalTime(null);
+    await stateManager.save();
+    broadcastStateUpdate();
+
+    res.json({
+      message: 'Time reset to current moment',
+      current_time: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Advance time
+app.post('/api/time/set', async (req, res) => {
+  try {
+    const { hours = 0, days = 0, months = 0 } = req.body;
+    const stateManager = mcpClient.getServer().getStateManager();
+
+    const msToAdd =
+      hours * 60 * 60 * 1000 +
+      days * 24 * 60 * 60 * 1000 +
+      months * 30 * 24 * 60 * 60 * 1000;
+
+    const previousTime = stateManager.getCurrentTime();
+    const newTime = stateManager.advanceTime(msToAdd);
+    await stateManager.save();
+    broadcastStateUpdate();
+
+    res.json({
+      previous_time: new Date(previousTime).toISOString(),
+      new_time: new Date(newTime).toISOString(),
+      advanced_by: { hours, days, months, total_milliseconds: msToAdd },
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.get('/api/actions/search', async (req, res) => {
   const query = req.query.q as string;
   if (!query) {
@@ -166,7 +225,7 @@ app.post('/api/models/discover', async (req, res) => {
       return res.status(response.status).json({ error: 'Failed to fetch models' });
     }
 
-    const data = await response.json();
+    const data = await response.json() as any;
     console.error(`[Web] Fetched ${data.data.length} models`);
 
     // Categorize models by tier based on model ID patterns

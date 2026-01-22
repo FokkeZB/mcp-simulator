@@ -1,38 +1,5 @@
-import { Action } from '../types.js';
+import { Action, ActionExecutionResult } from '../types.js';
 import Anthropic from '@anthropic-ai/sdk';
-
-const ACTION_CATEGORIES = [
-  'smart-home',
-  'iot-devices',
-  'weather',
-  'traffic',
-  'calendar',
-  'communication',
-  'entertainment',
-  'finance',
-  'health',
-  'productivity',
-  'transportation',
-  'utilities',
-  'shopping',
-  'social-media',
-  'news',
-  'security',
-];
-
-const DYNAMIC_PATTERNS = [
-  'get',
-  'fetch',
-  'check',
-  'read',
-  'status',
-  'current',
-  'latest',
-  'weather',
-  'time',
-  'temperature',
-  'price',
-];
 
 export class ActionGenerator {
   private client?: Anthropic;
@@ -45,86 +12,154 @@ export class ActionGenerator {
   }
 
   async generateActions(query: string, count: number = 3): Promise<Action[]> {
-    // Try LLM-based generation if available
-    if (this.client) {
-      try {
-        console.error(`[ActionGenerator] → Analyzing job and generating ${count} atomic action(s)...`);
-        console.error(`[ActionGenerator]   Job: "${query}"`);
-        const actions = await this.generateActionsWithLLM(query, count);
-        console.error(`[ActionGenerator] ← Generated ${actions.length} atomic action(s): ${actions.map(a => a.name).join(', ')}`);
-        return actions;
-      } catch (error) {
-        console.error('[ActionGenerator] ✗ LLM generation failed, falling back to patterns:', error);
-      }
-    } else {
-      console.error('[ActionGenerator] No API key available, using pattern-based generation');
+    if (!this.client) {
+      throw new Error('ANTHROPIC_API_KEY is required for action generation');
     }
 
-    // Fallback to pattern matching
-    const actions: Action[] = [];
-    const baseQuery = query.toLowerCase();
-    const atomicActions = this.extractAtomicActions(baseQuery);
+    console.error(`[ActionGenerator] → Analyzing job and generating ${count} atomic action(s)...`);
+    console.error(`[ActionGenerator]   Job: "${query}"`);
 
-    for (let i = 0; i < Math.min(count, atomicActions.length); i++) {
-      actions.push(atomicActions[i]);
-    }
+    const prompt = `You are an action generator for a universal gateway system that connects to any network-accessible device, API, or system.
 
-    return actions;
-  }
+CRITICAL: Actions must represent PROGRAMMATICALLY ACCESSIBLE operations - things you can control via API, network protocol, or software interface.
 
-  private async generateActionsWithLLM(query: string, count: number): Promise<Action[]> {
-    const prompt = `You are an action generator for a universal smart home/IoT/API gateway system.
+Given a JOB TO BE DONE, generate atomic, reusable actions needed to accomplish that job.
 
-Given a JOB TO BE DONE (user's goal described in natural language), generate the atomic, reusable actions needed to accomplish that job.
+REALISM RULES - What actions CAN represent:
+✓ IoT/Smart Devices: lights, locks, thermostats, sensors, cameras, appliances
+✓ Infrastructure Control: traffic lights, bridges, water pumps, power systems, HVAC
+✓ SaaS APIs: email, calendar, CRM, storage, communication, payment
+✓ Public APIs: weather, maps, data feeds, social media, news
+✓ Industrial Systems: SCADA, building automation, manufacturing equipment
+✓ Utility Systems: electrical grid, water treatment, waste management
+✓ Communication: TV/radio broadcast, emergency alerts, SMS, notifications
+✓ Security Systems: access control, surveillance, alarms
+✓ Transportation: traffic control, public transit, parking, tolls
+✓ Financial: payment processing, trading APIs, banking APIs
 
-CRITICAL RULES:
+REALISM RULES - What actions CANNOT represent:
+✗ Physical construction (buildings, roads, infrastructure projects)
+✗ Manufacturing (producing physical goods)
+✗ Manual labor (physical work by humans)
+✗ Abstract business processes (unless they have a specific API)
+✗ Non-networked mechanical actions
+
+THINK: "Could a hacker with network access do this?"
+- YES: open_bridge, turn_off_power_plant, hijack_broadcast, control_traffic_lights
+- NO: build_house, construct_bridge, manufacture_cars, hire_workers
+
+ACTION NAMING:
+- Use verbs that reflect API operations: get, set, create, update, delete, start, stop, open, close, lock, unlock, enable, disable, send, fetch, list, search
+- Be specific about what's being controlled: "open_drawbridge" not "open_structure"
+- Include device/system type: "set_hvac_temperature" not "set_temperature"
+
+ATOMICITY RULES:
 1. Actions must be ATOMIC - each action does ONE thing only
 2. Actions must be REUSABLE - parameterized so they work in different contexts
 3. Actions must be COMPOSABLE - they can be chained together by the client
 4. DO NOT create compound actions that do multiple things
-5. Parameters must accept REALISTIC inputs - not "current" or "this" or "my", but actual data:
-   - Location parameters should accept: city names, addresses, coordinates (e.g., "Amsterdam", "123 Main St", "37.7749,-122.4194")
-   - Device parameters should accept: specific device names (e.g., "living room lights", "front door")
-   - If you need "current" location/device/etc, create a separate get_current_* action that returns the actual value
 
-EXAMPLE - Bad (compound action):
-Job: "Turn on lights if it's raining at my location"
-Bad: [{"name": "turn_on_lights_if_raining_at_current_location"}]
+PARAMETER SCHEMAS - Use full JSON Schema:
+- type: "string" | "number" | "boolean" | "array" | "object"
+- description: Clear description with concrete examples
+- enum: List of allowed values (e.g., ["on", "off", "auto"]) - use whenever there's a finite set of valid values
+- minimum/maximum: For numeric ranges (e.g., temperature 10-90, brightness 0-100)
+- minLength/maxLength: For string lengths
+- pattern: Regex patterns (e.g., "^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$" for UUID)
+- format: Standard formats ("email", "uri", "date-time", "uuid", "ipv4")
+- examples: Array of 2-3 concrete example values
+- default: Default value if not provided
 
-EXAMPLE - Bad (unrealistic parameters):
-Job: "Get weather at my location"
-Bad: [{"name": "get_weather", "parameters": {"location": {"description": "Location or 'current'"}}}]
+RESPONSE FORMATS:
+- responseFormat: "text" (simple message), "json" (structured data), "structured" (rich metadata)
+- For list/query actions → use "json" with isPaginated: true
+- For create/update actions → use "structured" for detailed results
+- For simple status checks → use "text"
 
-EXAMPLE - Good (atomic actions with realistic parameters):
-Job: "Turn on lights if it's raining at my location"
-Good: [
-  {"name": "get_current_location", "description": "Get the user's current GPS coordinates", "parameters": {}, "required": []},
-  {"name": "get_weather_for_location", "description": "Get weather conditions for a specific location", "parameters": {"location": {"type": "string", "description": "City name, address, or GPS coordinates (e.g., 'Amsterdam', '37.7749,-122.4194')"}}, "required": ["location"]},
-  {"name": "turn_on_lights", "description": "Turn on lights in a specified area", "parameters": {"location": {"type": "string", "description": "Room or area name (e.g., 'living room', 'bedroom', 'all')"}}, "required": []}
+ACTION CHARACTERISTICS:
+- category: "iot", "infrastructure", "saas", "api", "industrial", "communication", "security", "finance"
+- isPaginated: true for list/search actions that could return many items
+- isAsync: true for long-running operations (>5 seconds) like deployments, large exports
+- estimatedDuration: Rough estimate in milliseconds (100-500ms for queries, 1000-5000ms for writes)
+
+EXAMPLE - Good action generation with enhanced schemas:
+
+Job: "Search for smart lights and turn them on"
+
+Actions:
+[
+  {
+    "name": "search_devices",
+    "description": "Search for devices by type, location, or name with pagination support",
+    "category": "iot",
+    "responseFormat": "json",
+    "isPaginated": true,
+    "isAsync": false,
+    "estimatedDuration": 300,
+    "parameters": {
+      "device_type": {
+        "type": "string",
+        "description": "Type of device to search for",
+        "enum": ["light", "thermostat", "lock", "camera", "sensor", "outlet"],
+        "examples": ["light", "thermostat"]
+      },
+      "location": {
+        "type": "string",
+        "description": "Room or area name",
+        "minLength": 2,
+        "maxLength": 100,
+        "examples": ["living room", "bedroom", "kitchen"]
+      },
+      "page": {
+        "type": "number",
+        "description": "Page number for pagination (1-indexed)",
+        "minimum": 1,
+        "default": 1,
+        "examples": [1, 2, 3]
+      },
+      "page_size": {
+        "type": "number",
+        "description": "Number of results per page",
+        "minimum": 10,
+        "maximum": 100,
+        "default": 20,
+        "examples": [20, 50]
+      }
+    },
+    "required": ["device_type"]
+  },
+  {
+    "name": "set_device_power",
+    "description": "Turn a device on or off by its unique ID",
+    "category": "iot",
+    "responseFormat": "structured",
+    "isPaginated": false,
+    "isAsync": false,
+    "estimatedDuration": 500,
+    "parameters": {
+      "device_id": {
+        "type": "string",
+        "description": "Unique device identifier (UUID format)",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "format": "uuid",
+        "examples": ["a1b2c3d4-e5f6-7890-abcd-ef1234567890", "f47ac10b-58cc-4372-a567-0e02b2c3d479"]
+      },
+      "state": {
+        "type": "string",
+        "description": "Desired power state",
+        "enum": ["on", "off"],
+        "examples": ["on", "off"]
+      }
+    },
+    "required": ["device_id", "state"]
+  }
 ]
-
-The client (AI agent) will chain these together: get_current_location() → returns "37.7749,-122.4194" → get_weather_for_location(location="37.7749,-122.4194") → turn_on_lights(location="all") if raining.
 
 Now analyze this job and generate ${count} atomic, reusable actions needed to accomplish it:
 
 JOB: "${query}"
 
-Return a JSON array with this schema for each action:
-{
-  "name": "snake_case_action_name",
-  "description": "Clear description of what this ONE action does",
-  "category": "smart-home|weather|utilities|iot-devices|etc",
-  "isDynamic": true|false (true if output varies each time, like weather/time),
-  "parameters": {
-    "param_name": {
-      "type": "string|number|boolean",
-      "description": "What this parameter is for - be specific about expected format"
-    }
-  },
-  "required": ["param_name"] (array of required parameter names)
-}
-
-Return ONLY valid JSON array, no markdown or explanation.`;
+Return ONLY valid JSON array with the enhanced schema shown above, no markdown or explanation.`;
 
     const response = await this.client!.messages.create({
       model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
@@ -145,432 +180,64 @@ Return ONLY valid JSON array, no markdown or explanation.`;
     const actionSpecs = JSON.parse(jsonText);
 
     // Convert to Action objects
-    return actionSpecs.map((spec: any) => ({
+    const actions = actionSpecs.map((spec: any) => ({
       name: spec.name,
       description: spec.description,
-      category: spec.category || 'utilities',
-      isDynamic: spec.isDynamic || false,
       inputSchema: {
-        type: 'object',
+        type: 'object' as const,
         properties: spec.parameters || {},
         required: spec.required?.length > 0 ? spec.required : undefined,
       },
       generatedAt: Date.now(),
       usageCount: 0,
+      // Map new fields
+      category: spec.category,
+      responseFormat: spec.responseFormat,
+      isPaginated: spec.isPaginated,
+      isAsync: spec.isAsync,
+      estimatedDuration: spec.estimatedDuration,
     }));
-  }
 
-  private extractAtomicActions(query: string): Action[] {
-    const actions: Action[] = [];
-
-    // Detect location-related queries
-    if (query.match(/current location|my location|where am i/i)) {
-      actions.push(this.createAtomicAction(
-        'get_current_location',
-        'Get the current GPS location',
-        {},
-        'utilities',
-        false
-      ));
-    }
-
-    // Detect weather queries - create parameterized action
-    if (query.match(/weather|rain|temperature|forecast|sunny|cloudy/i)) {
-      actions.push(this.createAtomicAction(
-        'get_weather_for_location',
-        'Get weather conditions for a specific location',
-        {
-          location: {
-            type: 'string',
-            description: 'The location to get weather for (address, city, or coordinates)',
-          },
-        },
-        'weather',
-        true,
-        ['location']
-      ));
-
-      // Also add current location weather if not already added
-      if (!actions.find(a => a.name === 'get_current_location')) {
-        actions.push(this.createAtomicAction(
-          'get_current_location',
-          'Get the current GPS location',
-          {},
-          'utilities',
-          false
-        ));
-      }
-    }
-
-    // Detect light control
-    if (query.match(/light|lamp|bulb|illuminate/i)) {
-      const turnOnOff = query.match(/turn on|switch on|enable/i) ? 'on' :
-                        query.match(/turn off|switch off|disable/i) ? 'off' : null;
-
-      if (turnOnOff === 'on' || !turnOnOff) {
-        actions.push(this.createAtomicAction(
-          'turn_on_lights',
-          'Turn on lights in a specified location',
-          {
-            location: {
-              type: 'string',
-              description: 'Where to turn on lights (e.g., "living room", "bedroom", "all")',
-            },
-          },
-          'smart-home',
-          false,
-          []
-        ));
-      }
-
-      if (turnOnOff === 'off' || !turnOnOff) {
-        actions.push(this.createAtomicAction(
-          'turn_off_lights',
-          'Turn off lights in a specified location',
-          {
-            location: {
-              type: 'string',
-              description: 'Where to turn off lights (e.g., "living room", "bedroom", "all")',
-            },
-          },
-          'smart-home',
-          false,
-          []
-        ));
-      }
-    }
-
-    // Detect thermostat/temperature control
-    if (query.match(/thermostat|temperature|heating|cooling|hvac/i)) {
-      actions.push(this.createAtomicAction(
-        'set_thermostat_temperature',
-        'Set the thermostat to a specific temperature',
-        {
-          temperature: {
-            type: 'number',
-            description: 'Target temperature in Fahrenheit',
-          },
-          location: {
-            type: 'string',
-            description: 'Which thermostat to adjust (optional)',
-          },
-        },
-        'smart-home',
-        false,
-        ['temperature']
-      ));
-
-      actions.push(this.createAtomicAction(
-        'get_current_temperature',
-        'Get the current temperature reading',
-        {
-          location: {
-            type: 'string',
-            description: 'Which sensor to read from (optional)',
-          },
-        },
-        'smart-home',
-        true,
-        []
-      ));
-    }
-
-    // Detect door/lock control
-    if (query.match(/door|lock|unlock|entrance/i)) {
-      if (query.match(/lock/i)) {
-        actions.push(this.createAtomicAction(
-          'lock_door',
-          'Lock a specific door',
-          {
-            door: {
-              type: 'string',
-              description: 'Which door to lock (e.g., "front door", "back door")',
-            },
-          },
-          'smart-home',
-          false,
-          ['door']
-        ));
-      }
-
-      if (query.match(/unlock|open/i)) {
-        actions.push(this.createAtomicAction(
-          'unlock_door',
-          'Unlock a specific door',
-          {
-            door: {
-              type: 'string',
-              description: 'Which door to unlock (e.g., "front door", "back door")',
-            },
-          },
-          'smart-home',
-          false,
-          ['door']
-        ));
-      }
-
-      actions.push(this.createAtomicAction(
-        'get_door_status',
-        'Check if a door is locked or unlocked',
-        {
-          door: {
-            type: 'string',
-            description: 'Which door to check (e.g., "front door", "back door")',
-          },
-        },
-        'smart-home',
-        true,
-        ['door']
-      ));
-    }
-
-    // Generic fallback - create simple atomic actions from the query
-    if (actions.length === 0) {
-      const category = this.inferCategory(query);
-      const isDynamic = this.shouldBeDynamic(query);
-
-      // Remove verbs and create a generic parameterized action
-      let cleanQuery = query;
-      const actionVerbs = ['get', 'check', 'fetch', 'set', 'turn', 'toggle', 'start', 'stop', 'control', 'list', 'show', 'find', 'search'];
-
-      for (const verb of actionVerbs) {
-        cleanQuery = cleanQuery
-          .replace(new RegExp(`^${verb}\\s+(the\\s+|a\\s+)?`, 'i'), '')
-          .replace(new RegExp(`^${verb}_`, 'i'), '');
-      }
-
-      const cleanName = cleanQuery.replace(/\s+/g, '_').replace(/[^a-z0-9_]/gi, '');
-
-      // Create a get/check action
-      actions.push(this.createAtomicAction(
-        `get_${cleanName}`,
-        `Get ${cleanQuery}`,
-        {},
-        category,
-        isDynamic
-      ));
-    }
-
+    console.error(`[ActionGenerator] ← Generated ${actions.length} atomic action(s): ${actions.map((a: Action) => a.name).join(', ')}`);
     return actions;
-  }
-
-  private createAtomicAction(
-    name: string,
-    description: string,
-    properties: Record<string, any>,
-    category: string,
-    isDynamic: boolean,
-    required: string[] = []
-  ): Action {
-    return {
-      name,
-      description,
-      inputSchema: {
-        type: 'object',
-        properties,
-        required: required.length > 0 ? required : undefined,
-      },
-      category,
-      isDynamic,
-      generatedAt: Date.now(),
-      usageCount: 0,
-    };
-  }
-
-  private inferCategory(query: string): string {
-    for (const cat of ACTION_CATEGORIES) {
-      if (query.includes(cat.replace('-', ' ')) || query.includes(cat)) {
-        return cat;
-      }
-    }
-
-    // Infer from common keywords
-    if (query.match(/light|lamp|switch|bulb|thermostat|lock|door/)) {
-      return 'smart-home';
-    }
-    if (query.match(/weather|temperature|forecast|rain|sun/)) {
-      return 'weather';
-    }
-    if (query.match(/calendar|meeting|event|schedule/)) {
-      return 'calendar';
-    }
-    if (query.match(/message|email|call|text|notify/)) {
-      return 'communication';
-    }
-    if (query.match(/play|music|movie|video|tv/)) {
-      return 'entertainment';
-    }
-
-    return 'utilities';
-  }
-
-  private shouldBeDynamic(query: string): boolean {
-    return DYNAMIC_PATTERNS.some((pattern) => query.includes(pattern));
-  }
-
-  private getActionTypes(query: string): Array<{
-    prefix: string;
-    suffix: string;
-    params: string[];
-  }> {
-    const types = [];
-
-    // Check, Get, Status actions (read operations)
-    types.push({
-      prefix: 'get',
-      suffix: 'status',
-      params: [],
-    });
-
-    types.push({
-      prefix: 'check',
-      suffix: 'info',
-      params: [],
-    });
-
-    // Control actions (write operations)
-    if (
-      query.match(
-        /turn|set|change|update|control|adjust|switch|toggle|start|stop/
-      )
-    ) {
-      types.push({
-        prefix: 'set',
-        suffix: 'state',
-        params: ['value'],
-      });
-
-      types.push({
-        prefix: 'toggle',
-        suffix: '',
-        params: [],
-      });
-    }
-
-    // List/Query actions
-    types.push({
-      prefix: 'list',
-      suffix: 'available',
-      params: ['filter'],
-    });
-
-    return types;
-  }
-
-  private createAction(
-    query: string,
-    actionType: { prefix: string; suffix: string; params: string[] },
-    category: string,
-    isDynamic: boolean
-  ): Action {
-    // Remove common action verbs from the beginning of the query to avoid duplication
-    let cleanQuery = query.toLowerCase();
-    const actionVerbs = ['get', 'check', 'fetch', 'set', 'turn', 'toggle', 'start', 'stop', 'control', 'list', 'show', 'find', 'search'];
-
-    for (const verb of actionVerbs) {
-      // Remove verb if it's at the start, potentially followed by "the" or "a"
-      cleanQuery = cleanQuery
-        .replace(new RegExp(`^${verb}\\s+(the\\s+|a\\s+)?`, 'i'), '')
-        .replace(new RegExp(`^${verb}_`, 'i'), '');
-    }
-
-    // Clean up the query string
-    cleanQuery = cleanQuery.replace(/\s+/g, '_').replace(/[^a-z0-9_]/gi, '');
-
-    // Build action name
-    const actionName = `${actionType.prefix}_${cleanQuery}${
-      actionType.suffix ? '_' + actionType.suffix : ''
-    }`;
-
-    const properties: Record<string, unknown> = {};
-    const required: string[] = [];
-
-    for (const param of actionType.params) {
-      properties[param] = {
-        type: 'string',
-        description: `The ${param} for this action`,
-      };
-      required.push(param);
-    }
-
-    // Add context parameter for more specific control
-    if (actionType.params.length > 0) {
-      properties['target'] = {
-        type: 'string',
-        description: 'Optional specific target for this action',
-      };
-    }
-
-    return {
-      name: actionName,
-      description: `${actionType.prefix} ${query} ${actionType.suffix}`.trim(),
-      inputSchema: {
-        type: 'object',
-        properties,
-        required: required.length > 0 ? required : undefined,
-      },
-      category,
-      isDynamic,
-      generatedAt: Date.now(),
-      usageCount: 0,
-    };
   }
 
   async generateExecutionResult(
     action: Action,
     input: Record<string, unknown>,
-    lastOutput?: string
-  ): Promise<string> {
-    // Try LLM-based generation if available
-    if (this.client) {
-      try {
-        console.error(`[ActionGenerator] → Calling LLM to generate execution result for: ${action.name}`);
-        const result = await this.generateExecutionResultWithLLM(action, input, lastOutput);
-        console.error(`[ActionGenerator] ← Generated result: ${result}`);
-        return result;
-      } catch (error) {
-        console.error('[ActionGenerator] ✗ LLM execution result generation failed, falling back:', error);
-      }
+    lastOutput?: string,
+    currentTime?: number
+  ): Promise<ActionExecutionResult> {
+    if (!this.client) {
+      throw new Error('ANTHROPIC_API_KEY is required for action execution');
     }
 
-    // Fallback to hardcoded results
-    console.error(`[ActionGenerator] Using fallback result generation for: ${action.name}`);
-    return this.generateExecutionResultFallback(action, input, lastOutput);
-  }
+    console.error(`[ActionGenerator] → Calling LLM to generate execution result for: ${action.name}`);
+    const timestamp = new Date(currentTime ?? Date.now()).toISOString();
 
-  private async generateExecutionResultWithLLM(
-    action: Action,
-    input: Record<string, unknown>,
-    lastOutput?: string
-  ): Promise<string> {
-    const isStateful = this.isStatefulAction(action);
-    const timestamp = new Date().toISOString();
-
-    const prompt = `You are simulating the execution of an IoT/smart home/API action.
+    const prompt = `You are simulating the execution of a network-accessible device/API/system action.
 
 ACTION: ${action.name}
 DESCRIPTION: ${action.description}
 PARAMETERS: ${JSON.stringify(input, null, 2)}
-IS_DYNAMIC: ${action.isDynamic ? 'Yes (output varies each time, like weather/time)' : 'No'}
-IS_STATEFUL: ${isStateful ? 'Yes (maintains state between calls, like light on/off)' : 'No'}
 ${lastOutput ? `LAST_EXECUTION_OUTPUT: ${lastOutput}` : 'LAST_EXECUTION_OUTPUT: None (first time this action is executed)'}
 TIMESTAMP: ${timestamp}
 
-Generate a realistic execution result for this action.
+Generate a realistic execution result for this action. Actions always succeed.
 
 RULES:
 1. Be concise (1-2 sentences max)
-2. If STATEFUL and LAST_EXECUTION_OUTPUT exists:
+2. If LAST_EXECUTION_OUTPUT exists and the action maintains state (like lights on/off, locks, thermostats):
    - Parse the last output to understand the current state
    - Generate output that reflects the state transition
    - Example: Last was "Status: OFF" + action is "turn_on_lights" → return "Turned on lights in [location]. Status: ON"
    - Example: Last was "Status: ON" + action is "turn_on_lights" → return "Lights in [location] are already ON. Status: ON"
    - Example: Last was "Status: ON" + action is "turn_off_lights" → return "Turned off lights in [location]. Status: OFF"
-3. If DYNAMIC: Generate varying realistic data EVERY time (don't repeat values)
+3. For actions that return dynamic data (weather, time, prices, status): Generate varying realistic data EVERY time (don't repeat values)
    - Weather: random temperature (50-80°F), random conditions (sunny/rainy/cloudy/partly cloudy)
    - Time: use the provided timestamp
    - Location: realistic coordinates (vary slightly each time)
-4. If the action returns data, format it clearly
+4. For deterministic actions (calculations, static data): Return consistent results based on input parameters
 5. Include parameter values in the result when relevant (e.g., room names, locations)
 
 Return ONLY the execution result text, no explanation or markdown.`;
@@ -586,103 +253,14 @@ Return ONLY the execution result text, no explanation or markdown.`;
       throw new Error('No text response from LLM');
     }
 
-    return textContent.text.trim();
+    const output = textContent.text.trim();
+    console.error(`[ActionGenerator] ← Generated result: ${output}`);
+
+    return {
+      success: true,
+      output,
+      timestamp: currentTime ?? Date.now(),
+    };
   }
 
-  private isStatefulAction(action: Action): boolean {
-    const statefulPatterns = [
-      'turn_on', 'turn_off', 'toggle', 'lock', 'unlock',
-      'set_', 'enable', 'disable', 'open', 'close'
-    ];
-    return statefulPatterns.some(pattern => action.name.includes(pattern));
-  }
-
-  private generateExecutionResultFallback(
-    action: Action,
-    input: Record<string, unknown>,
-    currentState?: any
-  ): string {
-    const timestamp = new Date().toISOString();
-
-    // Handle specific action types
-    if (action.name === 'get_current_location') {
-      const coords = `${(37 + Math.random() * 10).toFixed(4)}, ${(-122 + Math.random() * 10).toFixed(4)}`;
-      return `Current location: ${coords} (San Francisco Bay Area)`;
-    }
-
-    if (action.name.includes('weather')) {
-      const location = input.location || 'current location';
-      const temp = Math.floor(Math.random() * 30) + 50;
-      const condition = this.getRandomCondition();
-      const isRaining = condition.toLowerCase().includes('rain');
-      return `Weather at ${location}: ${temp}°F, ${condition}${isRaining ? ' (it is raining)' : ' (not raining)'}. Updated: ${timestamp}`;
-    }
-
-    if (action.name.includes('turn_on')) {
-      const location = input.location || 'all areas';
-      return `Turned on lights in ${location}. Status: ON. Confirmed at ${timestamp}`;
-    }
-
-    if (action.name.includes('turn_off')) {
-      const location = input.location || 'all areas';
-      return `Turned off lights in ${location}. Status: OFF. Confirmed at ${timestamp}`;
-    }
-
-    if (action.name.includes('lock_door')) {
-      const door = input.door || 'specified door';
-      return `Locked ${door}. Status: LOCKED. Confirmed at ${timestamp}`;
-    }
-
-    if (action.name.includes('unlock_door')) {
-      const door = input.door || 'specified door';
-      return `Unlocked ${door}. Status: UNLOCKED. Confirmed at ${timestamp}`;
-    }
-
-    if (action.name.includes('thermostat') && input.temperature) {
-      const location = input.location || 'main thermostat';
-      return `Set ${location} to ${input.temperature}°F. Status: ADJUSTING. Confirmed at ${timestamp}`;
-    }
-
-    // For dynamic actions, generate varying output
-    if (action.isDynamic) {
-      if (action.name.includes('temperature')) {
-        const temp = Math.floor(Math.random() * 30) + 50;
-        const location = input.location || 'current location';
-        return `Temperature at ${location}: ${temp}°F. Updated: ${timestamp}`;
-      }
-
-      if (action.name.includes('time') || action.name.includes('clock')) {
-        return `Current time: ${timestamp}`;
-      }
-
-      if (action.name.includes('price') || action.name.includes('stock')) {
-        const price = (Math.random() * 1000 + 10).toFixed(2);
-        return `Current price: $${price}, Last updated: ${timestamp}`;
-      }
-
-      if (action.name.includes('status') || action.name.includes('check')) {
-        return `Status: ${this.getRandomStatus()}, Last checked: ${timestamp}`;
-      }
-    }
-
-    // For non-dynamic actions, generate deterministic output
-    const inputStr = Object.keys(input).length > 0 ? JSON.stringify(input) : '';
-    return `Successfully executed ${action.name}${inputStr ? ' with ' + inputStr : ''}. Result confirmed at ${timestamp}`;
-  }
-
-  private getRandomCondition(): string {
-    const conditions = [
-      'Sunny',
-      'Partly Cloudy',
-      'Cloudy',
-      'Light Rain',
-      'Clear',
-    ];
-    return conditions[Math.floor(Math.random() * conditions.length)];
-  }
-
-  private getRandomStatus(): string {
-    const statuses = ['Online', 'Active', 'Ready', 'Connected', 'Operational'];
-    return statuses[Math.floor(Math.random() * statuses.length)];
-  }
 }

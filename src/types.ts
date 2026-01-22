@@ -1,17 +1,48 @@
+// Enhanced parameter schema with JSON Schema constraints
+export interface ParameterSchema {
+  type: "string" | "number" | "boolean" | "array" | "object";
+  description: string;
+
+  // Constraints
+  enum?: string[] | number[];  // Valid values only
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;            // Regex for validation
+  format?: string;             // "email", "uri", "date-time", "uuid", "ipv4"
+
+  // Examples and defaults
+  examples?: any[];            // Concrete example values
+  default?: any;
+
+  // For arrays/objects
+  items?: ParameterSchema;
+  minItems?: number;
+  maxItems?: number;
+}
+
+// Enhanced Action interface
 export interface Action {
   name: string;
   description: string;
   inputSchema: {
     type: "object";
-    properties: Record<string, unknown>;
+    properties: Record<string, ParameterSchema>;
     required?: string[];
   };
-  category?: string;
-  isDynamic?: boolean;
   generatedAt: number;
   usageCount: number;
+
+  // New fields for enhanced realism
+  category?: string;           // "iot", "api", "infrastructure", "saas", "industrial", etc.
+  responseFormat?: "text" | "json" | "structured";
+  isPaginated?: boolean;
+  isAsync?: boolean;
+  estimatedDuration?: number;  // milliseconds
 }
 
+// Simple execution result - actions always succeed
 export interface ActionExecutionResult {
   success: boolean;
   output: string;
