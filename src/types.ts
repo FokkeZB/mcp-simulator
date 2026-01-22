@@ -34,8 +34,12 @@ export interface Action {
   generatedAt: number;
   usageCount: number;
 
-  // New fields for enhanced realism
-  responseFormat?: "text" | "json" | "structured";
+  // Output schema defining the structure of successful execution results
+  outputSchema?: {
+    type: "object";
+    properties: Record<string, any>;
+    required?: string[];
+  };
 }
 
 // Simple execution result - actions always succeed

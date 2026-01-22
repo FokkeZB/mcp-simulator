@@ -27,6 +27,9 @@ export class StateManager {
     // Initialize Anthropic client if API key is available
     if (process.env.ANTHROPIC_API_KEY) {
       this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+      console.error('[StateManager] ✓ Anthropic client initialized for LLM semantic search');
+    } else {
+      console.error('[StateManager] ⚠ ANTHROPIC_API_KEY not set, will use keyword matching only');
     }
   }
 
@@ -122,29 +125,80 @@ USER'S JOB: "${query}"
 AVAILABLE ACTIONS:
 ${actionsList}
 
-Return the numbers (1-${allActions.length}) of actions that would be DIRECTLY useful for accomplishing this job. Consider:
+Please identify which actions would be DIRECTLY useful for accomplishing this job. Consider:
 - Actions that provide necessary data (e.g., location, weather, status)
 - Actions that perform the desired operations (e.g., turn on/off, set, lock/unlock)
 - Only return actions that are ACTUALLY needed, not tangentially related
 
-Return ONLY a JSON array of numbers, e.g., [1, 3, 7] or [] if none are relevant.
-Return ONLY the JSON array, no explanation.`;
+Please respond with a JSON array containing the numbers (1-${allActions.length}) of the relevant actions. Examples:
+- [1, 3, 7] if actions 1, 3, and 7 are relevant
+- [] if no actions are relevant
+- [5] if only action 5 is relevant
 
-    const response = await this.client!.messages.create({
+You can format your response as a JSON array, optionally with brief explanation if needed.`;
+
+    let response = await this.client!.messages.create({
       model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
-      max_tokens: 200,
+      max_tokens: 300,
       messages: [{ role: 'user', content: prompt }],
+      system: 'You are a helpful assistant that analyzes action lists and returns JSON arrays. Always provide valid JSON in your response.',
     });
+
+    // Handle refusal by retrying with a simpler prompt
+    if (response.stop_reason === 'refusal' || !response.content || response.content.length === 0) {
+      console.error('[StateManager] ⚠ LLM refused or returned empty response, retrying with simpler prompt...');
+
+      const simplerPrompt = `Here is a list of available actions:
+
+${actionsList}
+
+Which of these actions (by number) would help accomplish this task: "${query}"?
+
+Please respond with a JSON array of numbers, for example: [1, 3, 5] or [] if none are relevant.`;
+
+      response = await this.client!.messages.create({
+        model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
+        max_tokens: 300,
+        messages: [{ role: 'user', content: simplerPrompt }],
+      });
+    }
+
+    // Check if we still got nothing
+    if (!response.content || response.content.length === 0) {
+      console.error('[StateManager] ✗ LLM returned empty content array:', JSON.stringify(response, null, 2));
+      throw new Error(`No content in LLM response. Stop reason: ${response.stop_reason}`);
+    }
 
     const textContent = response.content.find(block => block.type === 'text');
     if (!textContent || textContent.type !== 'text') {
-      throw new Error('No text response from LLM');
+      console.error('[StateManager] ✗ No text block found. Response content:', JSON.stringify(response.content, null, 2));
+      throw new Error(`No text response from LLM. Got ${response.content.length} block(s) of type(s): ${response.content.map(b => b.type).join(', ')}`);
     }
 
-    // Parse the response
+    // Parse the response - extract JSON array even if there's surrounding text
     let jsonText = textContent.text.trim();
+
+    // Remove markdown code blocks
     jsonText = jsonText.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-    const indices: number[] = JSON.parse(jsonText);
+
+    // Try to find a JSON array in the response
+    const arrayMatch = jsonText.match(/\[[\s\S]*?\]/);
+    if (arrayMatch) {
+      jsonText = arrayMatch[0];
+    }
+
+    let indices: number[];
+    try {
+      indices = JSON.parse(jsonText);
+      if (!Array.isArray(indices)) {
+        console.error('[StateManager] ✗ LLM response is not an array:', jsonText);
+        throw new Error('LLM response is not a JSON array');
+      }
+    } catch (parseError) {
+      console.error('[StateManager] ✗ Failed to parse LLM response as JSON:', jsonText);
+      console.error('[StateManager] ✗ Original response:', textContent.text);
+      throw new Error(`Failed to parse LLM response: ${parseError instanceof Error ? parseError.message : String(parseError)}`);
+    }
 
     // Return the selected actions
     return indices

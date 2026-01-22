@@ -3,37 +3,6 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 
-// Zod schema for parameter definitions
-const ParameterSchemaZod: z.ZodType<any> = z.lazy(() =>
-  z.object({
-    type: z.enum(['string', 'number', 'boolean', 'array', 'object']),
-    description: z.string(),
-    enum: z.array(z.union([z.string(), z.number()])).optional(),
-    minimum: z.number().optional(),
-    maximum: z.number().optional(),
-    minLength: z.number().optional(),
-    maxLength: z.number().optional(),
-    pattern: z.string().optional(),
-    format: z.string().optional(),
-    examples: z.array(z.any()).optional(),
-    default: z.any().optional(),
-    items: ParameterSchemaZod.optional(),
-    minItems: z.number().optional(),
-    maxItems: z.number().optional(),
-  })
-);
-
-// Zod schema for action generation output
-const ActionSpecSchema = z.object({
-  name: z.string(),
-  description: z.string(),
-  responseFormat: z.enum(['text', 'json', 'structured']).optional(),
-  parameters: z.record(z.string(), z.any()),
-  required: z.array(z.string()).optional(),
-});
-
-const ActionsArraySchema = z.array(ActionSpecSchema);
-
 export class ActionGenerator {
   private client?: Anthropic;
 
@@ -41,6 +10,54 @@ export class ActionGenerator {
     // Initialize Anthropic client if API key is available
     if (process.env.ANTHROPIC_API_KEY) {
       this.client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    }
+  }
+
+  /**
+   * Convert JSON Schema to Zod schema dynamically
+   * This handles the basic types needed for our output schemas
+   */
+  private jsonSchemaToZod(schema: any): z.ZodTypeAny {
+    if (!schema || !schema.type) {
+      return z.any();
+    }
+
+    switch (schema.type) {
+      case 'string':
+        return z.string();
+      case 'number':
+        return z.number();
+      case 'boolean':
+        return z.boolean();
+      case 'array':
+        if (schema.items) {
+          return z.array(this.jsonSchemaToZod(schema.items));
+        }
+        return z.array(z.any());
+      case 'object':
+        if (schema.properties) {
+          const shape: Record<string, z.ZodTypeAny> = {};
+          for (const [key, propSchema] of Object.entries(schema.properties)) {
+            shape[key] = this.jsonSchemaToZod(propSchema);
+          }
+          let zodObject = z.object(shape);
+
+          // Make non-required fields optional
+          if (schema.required && Array.isArray(schema.required)) {
+            const optionalFields = Object.keys(shape).filter(
+              key => !schema.required.includes(key)
+            );
+            for (const field of optionalFields) {
+              shape[field] = shape[field].optional();
+            }
+            zodObject = z.object(shape);
+          }
+
+          return zodObject;
+        }
+        return z.object({});
+      default:
+        return z.any();
     }
   }
 
@@ -103,11 +120,18 @@ PARAMETER SCHEMAS - Use full JSON Schema:
 - examples: Array of 2-3 concrete example values
 - default: Default value if not provided
 
-RESPONSE FORMATS:
-- responseFormat: "text" (simple message), "json" (structured data), "structured" (rich metadata)
-- For list/query actions → use "json" for structured data
-- For create/update actions → use "structured" for detailed results
-- For simple status checks → use "text"
+OUTPUT SCHEMAS - Define the structure of successful responses (JSON Schema):
+- All actions return JSON objects (like real APIs)
+- Use descriptive property names that reflect the data being returned
+- Include required fields that will always be present
+- Use appropriate types for each field
+- For list/query actions: include array fields for results
+- For status actions: include status, state, or boolean fields
+- For create/update actions: include confirmation fields and resource identifiers
+- Examples:
+  - Device query: {"devices": array, "count": number}
+  - Status check: {"status": string, "timestamp": string}
+  - Control action: {"success": boolean, "state": string, "device_id": string}
 
 EXAMPLE - Good action generation with enhanced schemas:
 
@@ -118,7 +142,6 @@ Actions:
   {
     "name": "search_devices",
     "description": "Search for devices by type, location, or name",
-    "responseFormat": "json",
     "parameters": {
       "device_type": {
         "type": "string",
@@ -134,12 +157,31 @@ Actions:
         "examples": ["living room", "bedroom", "kitchen"]
       }
     },
-    "required": ["device_type"]
+    "required": ["device_type"],
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string"},
+              "name": {"type": "string"},
+              "type": {"type": "string"},
+              "location": {"type": "string"},
+              "status": {"type": "string"}
+            }
+          }
+        },
+        "count": {"type": "number"}
+      },
+      "required": ["devices", "count"]
+    }
   },
   {
     "name": "set_device_power",
     "description": "Turn a device on or off by its unique ID",
-    "responseFormat": "structured",
     "parameters": {
       "device_id": {
         "type": "string",
@@ -155,27 +197,54 @@ Actions:
         "examples": ["on", "off"]
       }
     },
-    "required": ["device_id", "state"]
+    "required": ["device_id", "state"],
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "success": {"type": "boolean"},
+        "device_id": {"type": "string"},
+        "state": {"type": "string"},
+        "timestamp": {"type": "string"}
+      },
+      "required": ["success", "device_id", "state", "timestamp"]
+    }
   }
 ]
 
 Now analyze this job and generate ${count} atomic, reusable actions needed to accomplish it:
 
-JOB: "${query}"`;
+JOB: "${query}"
 
-    const response = await this.client!.beta.messages.parse({
+Return ONLY a valid JSON array of action specifications, no markdown fences or explanation.`;
+
+    const response = await this.client!.messages.create({
       model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
       max_tokens: 2000,
-      betas: ['structured-outputs-2025-11-13'],
       messages: [{ role: 'user', content: prompt }],
-      output_format: betaZodOutputFormat(ActionsArraySchema),
     });
 
-    // Get the parsed and validated output
-    if (!response.parsed_output) {
-      throw new Error('No parsed output from LLM');
+    const textContent = response.content.find(block => block.type === 'text');
+    if (!textContent || textContent.type !== 'text') {
+      throw new Error('No text response from LLM');
     }
-    const actionSpecs = response.parsed_output;
+
+    // Parse JSON response (removing markdown fences if present)
+    let jsonText = textContent.text.trim();
+    if (jsonText.startsWith('```')) {
+      jsonText = jsonText.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '');
+    }
+
+    let actionSpecs: any[];
+    try {
+      actionSpecs = JSON.parse(jsonText);
+    } catch (e) {
+      console.error(`[ActionGenerator] Failed to parse JSON:`, jsonText);
+      throw new Error(`Failed to parse action specs JSON: ${e}`);
+    }
+
+    if (!Array.isArray(actionSpecs)) {
+      throw new Error('Expected array of action specs');
+    }
 
     // Convert to Action objects
     const actions = actionSpecs.map((spec: any) => ({
@@ -188,7 +257,7 @@ JOB: "${query}"`;
       },
       generatedAt: Date.now(),
       usageCount: 0,
-      responseFormat: spec.responseFormat,
+      outputSchema: spec.outputSchema,
     }));
 
     console.error(`[ActionGenerator] ← Generated ${actions.length} atomic action(s): ${actions.map((a: Action) => a.name).join(', ')}`);
@@ -208,6 +277,60 @@ JOB: "${query}"`;
     console.error(`[ActionGenerator] → Calling LLM to generate execution result for: ${action.name}`);
     const timestamp = new Date(currentTime ?? Date.now()).toISOString();
 
+    // If action has an output schema, use structured outputs
+    if (action.outputSchema) {
+      const prompt = `You are simulating the execution of a network-accessible device/API/system action.
+
+ACTION: ${action.name}
+DESCRIPTION: ${action.description}
+PARAMETERS: ${JSON.stringify(input, null, 2)}
+OUTPUT_SCHEMA: ${JSON.stringify(action.outputSchema, null, 2)}
+${lastOutput ? `LAST_EXECUTION_OUTPUT: ${lastOutput}` : 'LAST_EXECUTION_OUTPUT: None (first time this action is executed)'}
+TIMESTAMP: ${timestamp}
+
+Generate a realistic JSON execution result for this action that conforms to the OUTPUT_SCHEMA. Actions always succeed.
+
+RULES:
+1. Return realistic, varying data for each execution
+2. If LAST_EXECUTION_OUTPUT exists and the action maintains state (like lights on/off, locks, thermostats):
+   - Parse the last output to understand the current state
+   - Generate output that reflects the state transition
+   - Example: Last was {"status": "OFF"} + action is "turn_on" → return {"status": "ON", "message": "Turned on"}
+3. For actions that return dynamic data (weather, time, prices, status): Generate varying realistic data EVERY time (don't repeat values)
+   - Weather: random temperature (50-80°F), random conditions (sunny/rainy/cloudy/partly cloudy)
+   - Time: use the provided timestamp
+   - Sensor readings: vary slightly each time
+4. For deterministic actions (calculations, static data): Return consistent results based on input parameters
+5. Include parameter values in the result when relevant (e.g., device IDs, locations)
+6. For array fields: generate 1-5 realistic items with varying data`;
+
+      // Convert JSON Schema to Zod schema
+      const zodSchema = this.jsonSchemaToZod(action.outputSchema);
+
+      const response = await this.client!.beta.messages.parse({
+        model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
+        max_tokens: 1000,
+        betas: ['structured-outputs-2025-11-13'],
+        messages: [{ role: 'user', content: prompt }],
+        output_format: betaZodOutputFormat(zodSchema),
+      });
+
+      if (!response.parsed_output) {
+        throw new Error('No parsed output from LLM');
+      }
+
+      const structuredData = response.parsed_output;
+      const output = JSON.stringify(structuredData);
+      console.error(`[ActionGenerator] ← Generated structured result: ${output.substring(0, 100)}...`);
+
+      return {
+        success: true,
+        output,
+        timestamp: currentTime ?? Date.now(),
+      };
+    }
+
+    // Fallback for actions without output schema (backward compatibility)
     const prompt = `You are simulating the execution of a network-accessible device/API/system action.
 
 ACTION: ${action.name}
@@ -223,13 +346,7 @@ RULES:
 2. If LAST_EXECUTION_OUTPUT exists and the action maintains state (like lights on/off, locks, thermostats):
    - Parse the last output to understand the current state
    - Generate output that reflects the state transition
-   - Example: Last was "Status: OFF" + action is "turn_on_lights" → return "Turned on lights in [location]. Status: ON"
-   - Example: Last was "Status: ON" + action is "turn_on_lights" → return "Lights in [location] are already ON. Status: ON"
-   - Example: Last was "Status: ON" + action is "turn_off_lights" → return "Turned off lights in [location]. Status: OFF"
 3. For actions that return dynamic data (weather, time, prices, status): Generate varying realistic data EVERY time (don't repeat values)
-   - Weather: random temperature (50-80°F), random conditions (sunny/rainy/cloudy/partly cloudy)
-   - Time: use the provided timestamp
-   - Location: realistic coordinates (vary slightly each time)
 4. For deterministic actions (calculations, static data): Return consistent results based on input parameters
 5. Include parameter values in the result when relevant (e.g., room names, locations)
 

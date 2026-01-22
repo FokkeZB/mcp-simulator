@@ -64,9 +64,9 @@ export class MCPClientWrapper {
       .join('\n');
   }
 
-  async getSystemTime(): Promise<string> {
+  async getWorldTime(): Promise<string> {
     const result = await this.client.callTool({
-      name: 'get_system_time',
+      name: 'get_world_time',
       arguments: {},
     });
 
@@ -77,13 +77,13 @@ export class MCPClientWrapper {
       .join('\n');
   }
 
-  async advanceSystemTime(
+  async advanceWorldTime(
     hours: number = 0,
     days: number = 0,
     months: number = 0
   ): Promise<string> {
     const result = await this.client.callTool({
-      name: 'advance_system_time',
+      name: 'advance_world_time',
       arguments: { hours, days, months },
     });
 

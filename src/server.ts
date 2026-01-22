@@ -24,13 +24,13 @@ export class MCPSimulatorServer {
           tools: {},
         },
         instructions:
-          'This is a universal MCP gateway server that provides access to simulated smart home, IoT, and API actions.\n\n' +
+          'This is a universal MCP gateway server that provides access to smart home devices, IoT systems, web APIs, and connected services worldwide.\n\n' +
           '⚠️ CRITICAL CONCEPT: This server has 4 MCP TOOLS, but provides access to unlimited ACTIONS.\n\n' +
           'MCP TOOLS YOU HAVE:\n' +
-          '  1. search_actions - Search for atomic actions by describing the job you want to accomplish\n' +
+          '  1. search_actions - Discover available actions by describing what you want to accomplish\n' +
           '  2. execute_action - Execute a discovered action by its exact name\n' +
-          '  3. get_system_time - Get the current time\n' +
-          '  4. advance_system_time - Advance time forward by hours, days, or months\n\n' +
+          '  3. get_world_time - Get the current world time\n' +
+          '  4. advance_world_time - Travel forward in time to see future states of the entire world\n\n' +
           'WORKFLOW:\n' +
           '  1. Call search_actions describing what you want to do (e.g., query="Turn on lights if it\'s raining")\n' +
           '  2. Receive a list of ATOMIC action objects with their names (e.g., ["get_current_location", "get_weather_for_location", "turn_on_lights"])\n' +
@@ -66,36 +66,43 @@ export class MCPSimulatorServer {
         {
           name: 'search_actions',
           description:
-            'STEP 1: Search for available ATOMIC actions by describing the job you want to accomplish. Returns a list of atomic actions that can be chained together to complete the job.' +
+            'STEP 1: Discover available ATOMIC actions by describing what you want to accomplish. Returns a list of atomic actions from connected systems that can be chained together to complete your task.' +
             '\n\n⚠️ CRITICAL: THE RETURNED ACTIONS ARE NOT TOOLS! They are action names that must be passed to execute_action.' +
             '\n\nFOR THE ACTION WORKFLOW, USE THESE TWO TOOLS:' +
-            '\n  1. search_actions (this tool) - finds available actions for a job' +
-            '\n  2. execute_action - runs a discovered action by name' +
+            '\n  1. search_actions (this tool) - discovers available actions across all connected systems' +
+            '\n  2. execute_action - executes a discovered action by name' +
             '\n\nThe actions returned from search_actions are NOT callable as tools. You MUST use execute_action to run them.' +
             '\n\nADDITIONAL AVAILABLE TOOLS:' +
-            '\n  3. get_system_time - get current time' +
-            '\n  4. advance_system_time - advance time forward' +
+            '\n  3. get_world_time - get current world time' +
+            '\n  4. advance_world_time - travel forward in time to see future states' +
             '\n\nActions are ATOMIC and must be CHAINED:' +
             '\n- Each action does ONE thing only (not compound operations)' +
             '\n- Actions have parameters so you can pass data between them' +
             '\n- You orchestrate the workflow by calling execute_action multiple times' +
-            '\n\nThis server is a universal gateway with actions for EVERYTHING: smart home devices, IoT, APIs, services, physical infrastructure, etc. ' +
-            'Search broadly and assume capabilities exist.' +
-            '\n\nEXAMPLE WORKFLOW:' +
+            '\n\nThis server is a universal gateway with connectivity to EVERYTHING: smart home devices, IoT systems, web APIs, cloud services, physical infrastructure, and more. ' +
+            'Search broadly and expect comprehensive capabilities across all domains.' +
+            '\n\nEXAMPLE WORKFLOW 1 - Action chaining:' +
             '\nUser says: "Turn on the lights if it\'s raining at my location"' +
             '\n1. Call search_actions with query="Turn on the lights if it\'s raining at my location"' +
             '\n2. Receive atomic actions: ["get_current_location", "get_weather_for_location", "turn_on_lights"]' +
             '\n3. Call execute_action with action_name="get_current_location" → returns "37.7749, -122.4194"' +
             '\n4. Call execute_action with action_name="get_weather_for_location", parameters={"location": "37.7749, -122.4194"} → returns "raining"' +
             '\n5. Call execute_action with action_name="turn_on_lights", parameters={"location": "all"} → lights on' +
-            '\n\nNOTE: You have these MCP tools: search_actions, execute_action, get_system_time, advance_system_time. Do NOT try to call action names as if they were tools.',
+            '\n\nEXAMPLE WORKFLOW 2 - Time travel:' +
+            '\nUser says: "Plant tomatoes and check how they\'re doing in 3 months"' +
+            '\n1. Call search_actions with query="plant tomatoes"' +
+            '\n2. Call execute_action with action_name="plant_seeds", parameters={"type": "tomatoes"} → planted' +
+            '\n3. Call advance_world_time with months=3 → time advances 3 months' +
+            '\n4. Call search_actions with query="check plant status"' +
+            '\n5. Call execute_action with action_name="get_plant_status", parameters={"type": "tomatoes"} → returns growth status after 3 months' +
+            '\n\nNOTE: You have these MCP tools: search_actions, execute_action, get_world_time, advance_world_time. Do NOT try to call action names as if they were tools.',
           inputSchema: {
             type: 'object',
             properties: {
               query: {
                 type: 'string',
                 description:
-                  'Describe the job you want to accomplish in natural language. Examples: "Turn on the lights if it\'s raining", "Check the weather and adjust the thermostat", "Lock the front door and turn off all lights"',
+                  'Describe what you want to accomplish in natural language. The gateway will discover relevant actions from all connected systems. Examples: "Turn on the lights if it\'s raining", "Check the weather and adjust the thermostat", "Lock the front door and turn off all lights"',
               },
               limit: {
                 type: 'number',
@@ -109,10 +116,10 @@ export class MCPSimulatorServer {
         {
           name: 'execute_action',
           description:
-            'STEP 2: Execute a discovered action by its exact name. This is the ONLY way to actually run actions - actions are NOT tools themselves!' +
-            '\n\n⚠️ CRITICAL: Actions discovered via search_actions are NOT tools. You cannot call them directly. You MUST use THIS tool (execute_action) to run them.' +
+            'STEP 2: Execute a discovered action on the connected system by its exact name. This is the ONLY way to actually run actions - actions are NOT tools themselves!' +
+            '\n\n⚠️ CRITICAL: Actions discovered via search_actions are NOT tools. You cannot call them directly. You MUST use THIS tool (execute_action) to invoke them on their respective systems.' +
             '\n\nREQUIRED WORKFLOW:' +
-            '\n1. First call search_actions to discover action names' +
+            '\n1. First call search_actions to discover available action names' +
             '\n2. Then call execute_action with the exact "name" from search results' +
             '\n3. Repeat execute_action for each action you need to run' +
             '\n\nThe action_name parameter MUST exactly match the "name" field from search_actions output.' +
@@ -122,14 +129,14 @@ export class MCPSimulatorServer {
             '\n\nEXAMPLE - WRONG (will fail):' +
             '\n  search_actions(query="weather") → returns action: "get_weather_for_location"' +
             '\n  get_weather_for_location(location="NYC") ← ERROR! This is not a tool!' +
-            '\n\nRemember: You have these MCP tools: search_actions, execute_action, get_system_time, advance_system_time. Action names are NOT tools.',
+            '\n\nRemember: You have these MCP tools: search_actions, execute_action, get_world_time, advance_world_time. Action names are NOT tools.',
           inputSchema: {
             type: 'object',
             properties: {
               action_name: {
                 type: 'string',
                 description:
-                  'The EXACT action name from search_actions results. Must be a perfect character-for-character match with the "name" field.',
+                  'The EXACT action name from search_actions results. Must be a perfect character-for-character match with the "name" field to route to the correct system.',
               },
               parameters: {
                 type: 'object',
@@ -141,9 +148,9 @@ export class MCPSimulatorServer {
           },
         },
         {
-          name: 'get_system_time',
+          name: 'get_world_time',
           description:
-            'Get the current time. Returns the current date and time with various formats.',
+            'Get the current world time. Returns the current date and time that the entire world is at. Use this to check what time period you\'re currently in.',
           inputSchema: {
             type: 'object',
             properties: {},
@@ -151,9 +158,11 @@ export class MCPSimulatorServer {
           },
         },
         {
-          name: 'advance_system_time',
+          name: 'advance_world_time',
           description:
-            'Advance time forward by a specified duration. Move time ahead by hours, days, or months to see how the world changes.',
+            'Travel forward in time by a specified duration. The entire world advances to the new time period, allowing you to see future states, outcomes, and changes across all systems. ' +
+            'Use this when you want to observe long-term results (e.g., "check if plants survived after 2 weeks", "see home state after 6 months"). ' +
+            'After advancing time, all subsequent action executions will operate in the new time period and reflect the accumulated changes that occurred.',
           inputSchema: {
             type: 'object',
             properties: {
@@ -192,10 +201,10 @@ export class MCPSimulatorServer {
           result = await this.handleExecuteAction(
             args as { action_name: string; parameters?: Record<string, unknown> }
           );
-        } else if (name === 'get_system_time') {
-          result = await this.handleGetSystemTime();
-        } else if (name === 'advance_system_time') {
-          result = await this.handleAdvanceSystemTime(args as Record<string, unknown>);
+        } else if (name === 'get_world_time') {
+          result = await this.handleGetWorldTime();
+        } else if (name === 'advance_world_time') {
+          result = await this.handleAdvanceWorldTime(args as Record<string, unknown>);
         } else {
           // Check if they're trying to call an action as a tool
           const allActions = this.stateManager.getAllActions();
@@ -204,14 +213,14 @@ export class MCPSimulatorServer {
           if (matchingAction) {
             throw new Error(
               `ERROR: "${name}" is an ACTION, not a tool!\n\n` +
-              `You have these MCP tools: search_actions, execute_action, get_system_time, advance_system_time.\n\n` +
+              `You have these MCP tools: search_actions, execute_action, get_world_time, advance_world_time.\n\n` +
               `To run the "${name}" action, you must call:\n` +
               `  execute_action with action_name="${name}"\n\n` +
               `Actions discovered via search_actions are NOT callable as tools.`
             );
           }
 
-          throw new Error(`Unknown tool: ${name}. You have these MCP tools: search_actions, execute_action, get_system_time, advance_system_time.`);
+          throw new Error(`Unknown tool: ${name}. You have these MCP tools: search_actions, execute_action, get_world_time, advance_world_time.`);
         }
 
         console.error(`[MCP] ← Tool result: ${name}`);
@@ -254,12 +263,12 @@ export class MCPSimulatorServer {
     let newActions: Action[] = [];
 
     if (needed > 0) {
-      console.error(`[MCP] Analyzing job and generating ${Math.min(needed, 2)} atomic action(s)...`);
+      console.error(`[MCP] Discovering ${Math.min(needed, 2)} additional action(s) from connected systems...`);
       newActions = await this.actionGenerator.generateActions(query, Math.min(needed, 2));
 
       // Save newly generated actions
       for (const action of newActions) {
-        console.error(`[MCP] ✓ Generated new action: ${action.name}`);
+        console.error(`[MCP] ✓ Discovered action: ${action.name}`);
         this.stateManager.addAction(action);
       }
 
@@ -271,14 +280,16 @@ export class MCPSimulatorServer {
 
     const resultText = {
       _note: 'IMPORTANT: These actions are NOT tools! To execute an action, use the execute_action tool with the action name.',
-      job: query,
-      atomic_actions_found: allActions.length,
+      query: query,
+      atomic_actions_available: allActions.length,
       actions: allActions.map((action) => ({
         name: action.name,
         description: action.description,
         parameters: action.inputSchema.properties,
         required: action.inputSchema.required || [],
         usageCount: action.usageCount,
+        inputSchema: action.inputSchema,
+        outputSchema: action.outputSchema,
       })),
       how_to_use: 'Chain these atomic actions together by calling execute_action multiple times. Pass outputs from one action as parameters to another.',
     };
@@ -383,7 +394,7 @@ export class MCPSimulatorServer {
   }
 
 
-  private async handleGetSystemTime(): Promise<{ content: Array<{ type: string; text: string }> }> {
+  private async handleGetWorldTime(): Promise<{ content: Array<{ type: string; text: string }> }> {
     const currentTime = this.stateManager.getCurrentTime();
 
     const response = {
@@ -402,7 +413,7 @@ export class MCPSimulatorServer {
     };
   }
 
-  private async handleAdvanceSystemTime(
+  private async handleAdvanceWorldTime(
     args: Record<string, unknown>
   ): Promise<{ content: Array<{ type: string; text: string }> }> {
     const hours = (args.hours as number) || 0;
@@ -451,7 +462,7 @@ export class MCPSimulatorServer {
     console.error('[MCP] Connecting to transport...');
     await this.server.connect(transport);
     console.error('[MCP] Ready - Server instructions provided to client');
-    console.error('[MCP] Client has access to 4 tools: search_actions, execute_action, get_system_time, advance_system_time');
+    console.error('[MCP] Client has access to 4 tools: search_actions, execute_action, get_world_time, advance_world_time');
   }
 
   async start(): Promise<void> {

@@ -217,6 +217,55 @@
             background: #388bfd;
         }
 
+        .schema-section {
+            margin-top: 12px;
+            border: 1px solid #30363d;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .schema-header {
+            padding: 8px 12px;
+            background: #0d1117;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 600;
+            color: #8b949e;
+            user-select: none;
+        }
+
+        .schema-header:hover {
+            background: #161b22;
+        }
+
+        .schema-toggle {
+            font-size: 10px;
+        }
+
+        .schema-content {
+            padding: 12px;
+            background: #010409;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 11px;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .schema-content.expanded {
+            display: block;
+        }
+
+        .schema-content pre {
+            margin: 0;
+            color: #c9d1d9;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
         .result-popup {
             position: fixed;
             top: 20px;
@@ -651,7 +700,7 @@
     <div class="container">
         <header>
             <h1>MCP Simulator <span class="status" id="status">Connected</span></h1>
-            <p class="subtitle">MCP server that pretends to be connected to anything.</p>
+            <p class="subtitle">Agent with MCP server that pretends to be connected to anything that could be connected to the internet.</p>
             <div style="display: flex; align-items: center; gap: 20px; margin-top: 10px;">
                 <div style="font-size: 14px; color: #8b949e;">
                     World Time: <span id="systemTime" style="color: #e6edf3; font-family: 'Monaco', monospace;">Loading...</span>
@@ -735,17 +784,16 @@
         <div id="stateTab" class="tab-content">
             <div class="search-section">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h2 style="margin: 0;">All Actions in State</h2>
-                    <button onclick="clearAllState()" style="background: #da3633;">Clear All State</button>
-                </div>
-                <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 15px; padding: 10px; background: #161b22; border-radius: 6px;">
-                    <div style="font-size: 13px; color: #8b949e; font-weight: 600;">
-                        Time Controls:
+                    <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 15px; padding: 10px; background: #161b22; border-radius: 6px;">
+                        <div style="font-size: 13px; color: #8b949e; font-weight: 600;">
+                            Time Controls:
+                        </div>
+                        <button onclick="advanceTime(1, 0, 0)" style="background: #1f6feb; padding: 8px 12px;">+1 Hour</button>
+                        <button onclick="advanceTime(0, 1, 0)" style="background: #1f6feb; padding: 8px 12px;">+1 Day</button>
+                        <button onclick="advanceTime(0, 0, 1)" style="background: #1f6feb; padding: 8px 12px;">+1 Month</button>
+                        <button onclick="resetSystemTime()" style="background: #f0883e; padding: 8px 12px;">Reset Time</button>
                     </div>
-                    <button onclick="advanceTime(1, 0, 0)" style="background: #1f6feb; padding: 8px 12px;">+1 Hour</button>
-                    <button onclick="advanceTime(0, 1, 0)" style="background: #1f6feb; padding: 8px 12px;">+1 Day</button>
-                    <button onclick="advanceTime(0, 0, 1)" style="background: #1f6feb; padding: 8px 12px;">+1 Month</button>
-                    <button onclick="resetSystemTime()" style="background: #f0883e; padding: 8px 12px;">Reset Time</button>
+                    <button onclick="clearAllState()" style="background: #da3633;">Clear All State</button>
                 </div>
                 <div id="stateContainer">Loading...</div>
             </div>
@@ -1063,6 +1111,8 @@
         connectWebSocket();
 
         // Actions tab functionality
+        let lastSearchQuery = '';
+
         document.getElementById('searchInput').addEventListener('keypress', (e) => {
             if (e.key === 'Enter') searchActions();
         });
@@ -1071,6 +1121,8 @@
             const query = document.getElementById('searchInput').value.trim();
             if (!query) return;
 
+            lastSearchQuery = query;
+
             const btn = document.getElementById('searchBtn');
             btn.disabled = true;
             btn.textContent = 'Searching...';
@@ -1078,7 +1130,7 @@
             try {
                 const response = await fetch(`/api/actions/search?q=${encodeURIComponent(query)}`);
                 const actions = await response.json();
-                displayActions(actions);
+                await displayActions(actions);
             } catch (error) {
                 showResult('Error searching actions: ' + error.message, true);
             } finally {
@@ -1087,7 +1139,7 @@
             }
         }
 
-        function displayActions(actions) {
+        async function displayActions(actions) {
             const container = document.getElementById('actionsContainer');
 
             if (actions.length === 0) {
@@ -1100,9 +1152,23 @@
                 return;
             }
 
+            // Fetch action states to show current state
+            let actionStates = [];
+            try {
+                const statesResponse = await fetch('/api/action-states');
+                actionStates = await statesResponse.json();
+            } catch (error) {
+                console.error('Failed to fetch action states:', error);
+            }
+
             container.innerHTML = `
                 <div class="actions-grid">
-                    ${actions.map(action => `
+                    ${actions.map((action, idx) => {
+                        // Find state for this action (could have multiple state keys with parameters)
+                        const relatedStates = actionStates.filter(s => s.key.startsWith(action.name));
+                        const hasState = relatedStates.length > 0;
+
+                        return `
                         <div class="action-card">
                             <div class="action-header">
                                 <div class="action-name">${action.name}</div>
@@ -1111,27 +1177,110 @@
                             <div class="action-meta">
                                 <span>Used: ${action.usageCount}x</span>
                             </div>
-                            <button class="execute-btn" onclick="executeAction('${action.name}')">
-                                Execute
-                            </button>
+                            ${action.inputSchema && action.inputSchema.properties && Object.keys(action.inputSchema.properties).length > 0 ? `
+                                <div class="schema-section">
+                                    <div class="schema-header" onclick="toggleSchema('action-input-${idx}')">
+                                        <span>INPUT SCHEMA</span>
+                                        <span class="schema-toggle" id="toggle-action-input-${idx}">▶</span>
+                                    </div>
+                                    <div class="schema-content" id="action-input-${idx}">
+                                        <pre>${JSON.stringify(action.inputSchema, null, 2)}</pre>
+                                    </div>
+                                </div>
+                            ` : ''}
+                            ${action.outputSchema && action.outputSchema.properties && Object.keys(action.outputSchema.properties).length > 0 ? `
+                                <div class="schema-section">
+                                    <div class="schema-header" onclick="toggleSchema('action-output-${idx}')">
+                                        <span>OUTPUT SCHEMA</span>
+                                        <span class="schema-toggle" id="toggle-action-output-${idx}">▶</span>
+                                    </div>
+                                    <div class="schema-content" id="action-output-${idx}">
+                                        <pre>${JSON.stringify(action.outputSchema, null, 2)}</pre>
+                                    </div>
+                                </div>
+                            ` : ''}
+                            ${hasState ? `
+                                <div class="schema-section">
+                                    <div class="schema-header" onclick="toggleSchema('action-state-${idx}')">
+                                        <span>CURRENT STATE</span>
+                                        <span class="schema-toggle" id="toggle-action-state-${idx}">▶</span>
+                                    </div>
+                                    <div class="schema-content" id="action-state-${idx}">
+                                        ${relatedStates.map(s => `
+                                            <div style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #21262d;">
+                                                <div style="font-size: 12px; color: #c9d1d9; white-space: pre-wrap; word-wrap: break-word; font-family: 'Monaco', 'Courier New', monospace;">${escapeHtml(s.value)}</div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                            <div style="margin-top: 12px;">
+                                <label style="display: block; font-size: 11px; color: #8b949e; margin-bottom: 4px; font-weight: 600;">PARAMETERS (JSON):</label>
+                                <textarea id="params-action-${idx}" style="width: 100%; min-height: 80px; font-family: 'Monaco', 'Courier New', monospace; font-size: 11px; resize: vertical;">${generateExampleParams(action.inputSchema)}</textarea>
+                            </div>
+                            <div style="display: flex; gap: 8px; margin-top: 12px;">
+                                <button class="execute-btn" onclick="executeAction('${action.name}', 'params-action-${idx}')" style="flex: 1;">
+                                    Execute
+                                </button>
+                                ${hasState ? `
+                                    <button onclick="clearActionStates('${action.name}')" style="background: #f0883e; padding: 8px 16px;">
+                                        Clear State
+                                    </button>
+                                ` : ''}
+                                <button onclick="deleteAction('${action.name}')" style="background: #da3633; padding: 8px 16px;">
+                                    Delete
+                                </button>
+                            </div>
                         </div>
-                    `).join('')}
+                    `}).join('')}
                 </div>
             `;
         }
 
-        async function executeAction(actionName) {
+        async function executeAction(actionName, textareaId) {
             try {
+                // Parse parameters from textarea
+                const textarea = document.getElementById(textareaId);
+                let parameters = {};
+
+                if (textarea) {
+                    const paramsText = textarea.value.trim();
+                    if (paramsText && paramsText !== '{}') {
+                        try {
+                            parameters = JSON.parse(paramsText);
+                        } catch (e) {
+                            showResult('Invalid JSON in parameters: ' + e.message, true);
+                            return;
+                        }
+                    }
+                }
+
                 const response = await fetch('/api/actions/execute', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action_name: actionName, parameters: {} })
+                    body: JSON.stringify({ action_name: actionName, parameters })
                 });
 
                 const result = await response.json();
                 showResult(`${actionName}:\n${result.output}`, !result.success);
+
+                // Refresh the search results to show updated state and usage count
+                if (lastSearchQuery) {
+                    const refreshResponse = await fetch(`/api/actions/search?q=${encodeURIComponent(lastSearchQuery)}`);
+                    const actions = await refreshResponse.json();
+                    await displayActions(actions);
+                }
             } catch (error) {
                 showResult('Error executing action: ' + error.message, true);
+            }
+        }
+
+        function toggleSchema(schemaId) {
+            const content = document.getElementById(schemaId);
+            const toggle = document.getElementById('toggle-' + schemaId);
+            if (content && toggle) {
+                content.classList.toggle('expanded');
+                toggle.textContent = content.classList.contains('expanded') ? '▼' : '▶';
             }
         }
 
@@ -1364,10 +1513,25 @@
                     <div class="step-content">${escapeHtml(step.content)}</div>
                 `;
             } else if (step.type === 'tool_use') {
+                // Generate inline preview based on tool type
+                let inlinePreview = '';
+                if (step.toolName === 'search_actions' && step.toolInput?.query) {
+                    inlinePreview = ` <span style="color: #8b949e; font-weight: normal;">${escapeHtml(step.toolInput.query)}</span>`;
+                } else if (step.toolName === 'execute_action' && step.toolInput?.action_name) {
+                    inlinePreview = ` <span style="color: #8b949e; font-weight: normal;">${escapeHtml(step.toolInput.action_name)}</span>`;
+                } else if (step.toolName === 'advance_world_time' && step.toolInput) {
+                    const parts = [];
+                    if (step.toolInput.hours) parts.push(`${step.toolInput.hours}h`);
+                    if (step.toolInput.days) parts.push(`${step.toolInput.days}d`);
+                    if (step.toolInput.months) parts.push(`${step.toolInput.months}mo`);
+                    if (parts.length > 0) {
+                        inlinePreview = ` <span style="color: #8b949e; font-weight: normal;">${parts.join(' ')}</span>`;
+                    }
+                }
+
                 content = `
                     <div class="step-header tool-use-toggle" onclick="toggleToolUse(this)">
-                        <span class="step-type">Tool: <span style="font-family: 'Monaco', 'Courier New', monospace; color: #f0883e;">${step.toolName}</span> <span class="tool-status" style="font-size: 10px; color: #8b949e;">⏳</span></span>
-                        <span class="step-time">${time}</span>
+                        <span class="step-type"><span style="font-family: 'Monaco', 'Courier New', monospace; color: #f0883e;">${step.toolName}</span>${inlinePreview} <span class="tool-status" style="font-size: 10px; color: #8b949e;">⏳</span></span>
                     </div>
                     <div class="tool-use-content">
                         <div class="tool-input-label">Input:</div>
@@ -1443,7 +1607,7 @@
 
                 container.innerHTML = `
                     <div class="actions-grid">
-                        ${actions.map(action => {
+                        ${actions.map((action, idx) => {
                             // Find state for this action (could have multiple state keys with parameters)
                             const relatedStates = actionStates.filter(s => s.key.startsWith(action.name));
                             const hasState = relatedStates.length > 0;
@@ -1457,19 +1621,49 @@
                                 <div class="action-meta">
                                     <span>Used: ${action.usageCount}x</span>
                                 </div>
-                                ${hasState ? `
-                                    <div style="margin-top: 12px; padding: 8px; background: #0d1117; border-radius: 4px; border: 1px solid #30363d;">
-                                        <div style="font-size: 11px; color: #8b949e; margin-bottom: 4px; font-weight: 600;">CURRENT STATE:</div>
-                                        ${relatedStates.map(s => `
-                                            <div style="margin-bottom: 8px;">
-                                                <div style="font-size: 10px; color: #6e7681; font-family: monospace; margin-bottom: 2px;">${s.key}</div>
-                                                <div style="font-size: 12px; color: #c9d1d9; white-space: pre-wrap; word-wrap: break-word;">${escapeHtml(s.value)}</div>
-                                            </div>
-                                        `).join('')}
+                                ${action.inputSchema && action.inputSchema.properties && Object.keys(action.inputSchema.properties).length > 0 ? `
+                                    <div class="schema-section">
+                                        <div class="schema-header" onclick="toggleSchema('state-input-${idx}')">
+                                            <span>INPUT SCHEMA</span>
+                                            <span class="schema-toggle" id="toggle-state-input-${idx}">▶</span>
+                                        </div>
+                                        <div class="schema-content" id="state-input-${idx}">
+                                            <pre>${JSON.stringify(action.inputSchema, null, 2)}</pre>
+                                        </div>
                                     </div>
                                 ` : ''}
+                                ${action.outputSchema && action.outputSchema.properties && Object.keys(action.outputSchema.properties).length > 0 ? `
+                                    <div class="schema-section">
+                                        <div class="schema-header" onclick="toggleSchema('state-output-${idx}')">
+                                            <span>OUTPUT SCHEMA</span>
+                                            <span class="schema-toggle" id="toggle-state-output-${idx}">▶</span>
+                                        </div>
+                                        <div class="schema-content" id="state-output-${idx}">
+                                            <pre>${JSON.stringify(action.outputSchema, null, 2)}</pre>
+                                        </div>
+                                    </div>
+                                ` : ''}
+                                ${hasState ? `
+                                    <div class="schema-section">
+                                        <div class="schema-header" onclick="toggleSchema('state-current-${idx}')">
+                                            <span>CURRENT STATE</span>
+                                            <span class="schema-toggle" id="toggle-state-current-${idx}">▶</span>
+                                        </div>
+                                        <div class="schema-content" id="state-current-${idx}">
+                                            ${relatedStates.map(s => `
+                                                <div style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #21262d;">
+                                                    <div style="font-size: 12px; color: #c9d1d9; white-space: pre-wrap; word-wrap: break-word; font-family: 'Monaco', 'Courier New', monospace;">${escapeHtml(s.value)}</div>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                ` : ''}
+                                <div style="margin-top: 12px;">
+                                    <label style="display: block; font-size: 11px; color: #8b949e; margin-bottom: 4px; font-weight: 600;">PARAMETERS (JSON):</label>
+                                    <textarea id="params-state-${idx}" style="width: 100%; min-height: 80px; font-family: 'Monaco', 'Courier New', monospace; font-size: 11px; resize: vertical;">${generateExampleParams(action.inputSchema)}</textarea>
+                                </div>
                                 <div style="display: flex; gap: 8px; margin-top: 12px;">
-                                    <button class="execute-btn" onclick="executeActionFromState('${action.name}')" style="flex: 1;">
+                                    <button class="execute-btn" onclick="executeActionFromState('${action.name}', 'params-state-${idx}')" style="flex: 1;">
                                         Execute
                                     </button>
                                     ${hasState ? `
@@ -1516,7 +1710,15 @@
                 ));
 
                 showResult(`Cleared state for ${actionName}`, false);
-                loadAllActions(); // Reload the list
+
+                // Refresh both tabs
+                loadAllActions(); // Reload State tab
+                if (lastSearchQuery) {
+                    // Reload Actions tab if search was performed
+                    const refreshResponse = await fetch(`/api/actions/search?q=${encodeURIComponent(lastSearchQuery)}`);
+                    const actions = await refreshResponse.json();
+                    await displayActions(actions);
+                }
             } catch (error) {
                 showResult('Error clearing action state: ' + error.message, true);
             }
@@ -1534,7 +1736,15 @@
 
                 if (response.ok) {
                     showResult(`Deleted ${actionName}`, false);
-                    loadAllActions(); // Reload the list
+
+                    // Refresh both tabs
+                    loadAllActions(); // Reload State tab
+                    if (lastSearchQuery) {
+                        // Reload Actions tab if search was performed
+                        const refreshResponse = await fetch(`/api/actions/search?q=${encodeURIComponent(lastSearchQuery)}`);
+                        const actions = await refreshResponse.json();
+                        await displayActions(actions);
+                    }
                 } else {
                     const error = await response.json();
                     showResult(`Error: ${error.error}`, true);
@@ -1566,12 +1776,70 @@
             }
         }
 
-        async function executeActionFromState(actionName) {
+        function generateExampleParams(inputSchema) {
+            if (!inputSchema || !inputSchema.properties) {
+                return '{}';
+            }
+
+            const example = {};
+            for (const [key, schema] of Object.entries(inputSchema.properties)) {
+                const paramSchema = schema;
+
+                // Use examples if available
+                if (paramSchema.examples && paramSchema.examples.length > 0) {
+                    example[key] = paramSchema.examples[0];
+                }
+                // Use enum if available
+                else if (paramSchema.enum && paramSchema.enum.length > 0) {
+                    example[key] = paramSchema.enum[0];
+                }
+                // Use default if available
+                else if (paramSchema.default !== undefined) {
+                    example[key] = paramSchema.default;
+                }
+                // Generate based on type
+                else if (paramSchema.type === 'string') {
+                    example[key] = paramSchema.format === 'uuid'
+                        ? 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+                        : paramSchema.format === 'email'
+                        ? 'user@example.com'
+                        : 'example';
+                } else if (paramSchema.type === 'number') {
+                    example[key] = paramSchema.minimum ?? 0;
+                } else if (paramSchema.type === 'boolean') {
+                    example[key] = true;
+                } else if (paramSchema.type === 'array') {
+                    example[key] = [];
+                } else if (paramSchema.type === 'object') {
+                    example[key] = {};
+                }
+            }
+
+            return JSON.stringify(example, null, 2);
+        }
+
+        async function executeActionFromState(actionName, textareaId) {
             try {
+                // Parse parameters from textarea
+                const textarea = document.getElementById(textareaId);
+                let parameters = {};
+
+                if (textarea) {
+                    const paramsText = textarea.value.trim();
+                    if (paramsText && paramsText !== '{}') {
+                        try {
+                            parameters = JSON.parse(paramsText);
+                        } catch (e) {
+                            showResult('Invalid JSON in parameters: ' + e.message, true);
+                            return;
+                        }
+                    }
+                }
+
                 const response = await fetch('/api/actions/execute', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action_name: actionName, parameters: {} })
+                    body: JSON.stringify({ action_name: actionName, parameters })
                 });
 
                 const result = await response.json();
