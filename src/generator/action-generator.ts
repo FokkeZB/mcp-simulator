@@ -27,11 +27,7 @@ const ParameterSchemaZod: z.ZodType<any> = z.lazy(() =>
 const ActionSpecSchema = z.object({
   name: z.string(),
   description: z.string(),
-  category: z.string().optional(),
   responseFormat: z.enum(['text', 'json', 'structured']).optional(),
-  isPaginated: z.boolean().optional(),
-  isAsync: z.boolean().optional(),
-  estimatedDuration: z.number().optional(),
   parameters: z.record(z.string(), z.any()),
   required: z.array(z.string()).optional(),
 });
@@ -109,15 +105,9 @@ PARAMETER SCHEMAS - Use full JSON Schema:
 
 RESPONSE FORMATS:
 - responseFormat: "text" (simple message), "json" (structured data), "structured" (rich metadata)
-- For list/query actions → use "json" with isPaginated: true
+- For list/query actions → use "json" for structured data
 - For create/update actions → use "structured" for detailed results
 - For simple status checks → use "text"
-
-ACTION CHARACTERISTICS:
-- category: "iot", "infrastructure", "saas", "api", "industrial", "communication", "security", "finance"
-- isPaginated: true for list/search actions that could return many items
-- isAsync: true for long-running operations (>5 seconds) like deployments, large exports
-- estimatedDuration: Rough estimate in milliseconds (100-500ms for queries, 1000-5000ms for writes)
 
 EXAMPLE - Good action generation with enhanced schemas:
 
@@ -127,12 +117,8 @@ Actions:
 [
   {
     "name": "search_devices",
-    "description": "Search for devices by type, location, or name with pagination support",
-    "category": "iot",
+    "description": "Search for devices by type, location, or name",
     "responseFormat": "json",
-    "isPaginated": true,
-    "isAsync": false,
-    "estimatedDuration": 300,
     "parameters": {
       "device_type": {
         "type": "string",
@@ -146,21 +132,6 @@ Actions:
         "minLength": 2,
         "maxLength": 100,
         "examples": ["living room", "bedroom", "kitchen"]
-      },
-      "page": {
-        "type": "number",
-        "description": "Page number for pagination (1-indexed)",
-        "minimum": 1,
-        "default": 1,
-        "examples": [1, 2, 3]
-      },
-      "page_size": {
-        "type": "number",
-        "description": "Number of results per page",
-        "minimum": 10,
-        "maximum": 100,
-        "default": 20,
-        "examples": [20, 50]
       }
     },
     "required": ["device_type"]
@@ -168,11 +139,7 @@ Actions:
   {
     "name": "set_device_power",
     "description": "Turn a device on or off by its unique ID",
-    "category": "iot",
     "responseFormat": "structured",
-    "isPaginated": false,
-    "isAsync": false,
-    "estimatedDuration": 500,
     "parameters": {
       "device_id": {
         "type": "string",
@@ -221,12 +188,7 @@ JOB: "${query}"`;
       },
       generatedAt: Date.now(),
       usageCount: 0,
-      // Map new fields
-      category: spec.category,
       responseFormat: spec.responseFormat,
-      isPaginated: spec.isPaginated,
-      isAsync: spec.isAsync,
-      estimatedDuration: spec.estimatedDuration,
     }));
 
     console.error(`[ActionGenerator] ← Generated ${actions.length} atomic action(s): ${actions.map((a: Action) => a.name).join(', ')}`);

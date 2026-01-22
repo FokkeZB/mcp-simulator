@@ -35,11 +35,7 @@ export interface Action {
   usageCount: number;
 
   // New fields for enhanced realism
-  category?: string;           // "iot", "api", "infrastructure", "saas", "industrial", etc.
   responseFormat?: "text" | "json" | "structured";
-  isPaginated?: boolean;
-  isAsync?: boolean;
-  estimatedDuration?: number;  // milliseconds
 }
 
 // Simple execution result - actions always succeed
