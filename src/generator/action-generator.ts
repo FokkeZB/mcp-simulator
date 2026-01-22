@@ -1,6 +1,7 @@
 import { Action, ActionExecutionResult } from '../types.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
+import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 
 // Zod schema for parameter definitions
 const ParameterSchemaZod: z.ZodType<any> = z.lazy(() =>
@@ -193,29 +194,21 @@ Actions:
 
 Now analyze this job and generate ${count} atomic, reusable actions needed to accomplish it:
 
-JOB: "${query}"
+JOB: "${query}"`;
 
-Return ONLY valid JSON array with the enhanced schema shown above, no markdown or explanation.`;
-
-    const response = await this.client!.messages.create({
+    const response = await this.client!.beta.messages.parse({
       model: process.env.CLAUDE_MODEL || 'claude-3-5-sonnet-20241022',
       max_tokens: 2000,
+      betas: ['structured-outputs-2025-11-13'],
       messages: [{ role: 'user', content: prompt }],
+      output_format: betaZodOutputFormat(ActionsArraySchema),
     });
 
-    const textContent = response.content.find(block => block.type === 'text');
-    if (!textContent || textContent.type !== 'text') {
-      throw new Error('No text response from LLM');
+    // Get the parsed and validated output
+    if (!response.parsed_output) {
+      throw new Error('No parsed output from LLM');
     }
-
-    // Parse the JSON response
-    let jsonText = textContent.text.trim();
-    // Remove markdown code blocks if present
-    jsonText = jsonText.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-
-    // Parse and validate with Zod schema
-    const parsed = JSON.parse(jsonText);
-    const actionSpecs = ActionsArraySchema.parse(parsed);
+    const actionSpecs = response.parsed_output;
 
     // Convert to Action objects
     const actions = actionSpecs.map((spec: any) => ({
