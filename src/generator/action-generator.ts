@@ -315,8 +315,12 @@ RULES:
         output_format: betaZodOutputFormat(zodSchema),
       });
 
+      console.error(`[ActionGenerator] Structured output response stop_reason: ${response.stop_reason}`);
+      console.error(`[ActionGenerator] Has parsed_output: ${!!response.parsed_output}`);
+
       if (!response.parsed_output) {
-        throw new Error('No parsed output from LLM');
+        console.error(`[ActionGenerator] Response content:`, JSON.stringify(response.content, null, 2));
+        throw new Error('No parsed output from LLM - structured output parsing failed');
       }
 
       const structuredData = response.parsed_output;
@@ -358,9 +362,16 @@ Return ONLY the execution result text, no explanation or markdown.`;
       messages: [{ role: 'user', content: prompt }],
     });
 
+    // Log response for debugging
+    console.error(`[ActionGenerator] Response stop_reason: ${response.stop_reason}`);
+    console.error(`[ActionGenerator] Response content blocks: ${response.content.length}`);
+    console.error(`[ActionGenerator] Response content types: ${response.content.map(b => b.type).join(', ')}`);
+
     const textContent = response.content.find(block => block.type === 'text');
     if (!textContent || textContent.type !== 'text') {
-      throw new Error('No text response from LLM');
+      // Log full response for debugging
+      console.error(`[ActionGenerator] Full response:`, JSON.stringify(response, null, 2));
+      throw new Error(`No text response from LLM. Got ${response.content.length} content blocks: ${response.content.map(b => b.type).join(', ')}`);
     }
 
     const output = textContent.text.trim();
